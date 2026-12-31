@@ -27,7 +27,12 @@ Fixes get better over time. The newest version is always here, and each demo's c
 ## Good to know
 
 - These are **unofficial** versions. The authors of the originals weren't involved, and all credit for the demos goes to them. If you are one of them and want something changed or taken down, please open an issue.
-- The patching was done by an AI, Claude, with a human choosing the demos and testing.
 - The oldest NTSC machines (6567R56A chip, 1982) are mostly not supported.
 - On PAL, use the originals.
 - Some of these demos flash a lot.
+
+## Credits
+
+The demos: their original authors, see the table above.
+
+The NTSC versions: made by [EricGus](https://github.com/EricGus) (idea, choice of demos, testing on real hardware) and [Claude](https://github.com/claude), an AI by Anthropic (analysis, code and patches).
