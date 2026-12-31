@@ -1,5 +1,7 @@
 # Edge of Disgrace: unofficial NTSC fix
 
+![Edge of Disgrace, now in NTSC](title.png)
+
 A three-disk Commodore 64 demo by Booze Design (2008). On NTSC machines the original stops with a black screen while loading. This version plays all three disks from the opening to the closing picture, with the music at its original pitch and speed.
 
 The patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the demo goes to them.

@@ -1,5 +1,7 @@
 # Commodore Christmas Demo 2026: unofficial NTSC fix
 
+![Commodore Christmas Demo 2026, now in NTSC](title.png)
+
 A Commodore 64 demo by Censor Design and friends. The original stops before its first scene on NTSC machines. This version plays through to the end of the credits, with the music at its original pitch and speed.
 
 The patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.

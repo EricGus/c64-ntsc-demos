@@ -1,5 +1,7 @@
 # Connection (8580 version): unofficial NTSC fix
 
+![Connection (8580 version), now in NTSC](title.png)
+
 A one-screen Commodore 64 demo: three riders on a rainbow, with music. On NTSC machines the original's riders vanish and the picture breaks up. This version shows it properly, with the music at its original pitch and speed.
 
 The patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.

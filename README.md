@@ -5,7 +5,7 @@ Commodore 64 demos from PAL countries, changed so that they run on NTSC (America
 | Demo | Original by | Play it | Version | Tested on |
 |---|---|---|---|---|
 | [Commodore Christmas Demo 2026](commodore-christmas-demo-2026/) | Censor Design and friends | [disk](commodore-christmas-demo-2026/ready-to-run/) | 5 | VICE, real C64 |
-| [Connection (8580)](connection-8580/) | see the demo | [file](connection-8580/ready-to-run/) | 2 | VICE, real C64 |
+| [Connection (8580)](connection-8580/) | Vision (2023) | [file](connection-8580/ready-to-run/) | 2 | VICE, real C64 |
 | [Edge of Disgrace](edge-of-disgrace/) | Booze Design | [3 disks](edge-of-disgrace/ready-to-run/) | 1.0 | VICE, real C64 |
 | [Midnight Splashdown](midnight-splashdown/) | @chrzx74 | [file](midnight-splashdown/ready-to-run/) | 1 | VICE only so far |
 | [Robot Brothers](robot-brothers/) | not known to us | [file](robot-brothers/ready-to-run/) | 1.0 | VICE, and by our tester |

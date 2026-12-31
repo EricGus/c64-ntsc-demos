@@ -1,5 +1,7 @@
 # Star Wars Demo: unofficial NTSC fix
 
+![Star Wars Demo, now in NTSC](title.png)
+
 A two-disk Commodore 64 demo by Censor Design. The original breaks down early on NTSC machines. This version plays through both disks, with the music retuned. Start disk 1, and change to disk 2 when it says "flip disk". The original comes as a zip with both disks; patch both.
 
 The patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.
