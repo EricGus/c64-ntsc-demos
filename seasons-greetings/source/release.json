@@ -1,0 +1,23 @@
+{
+ "id": "seasons-greetings-ntsc-v1.0",
+ "title": "Seasons Greetings from A Commodore",
+ "include_fixed": true,
+ "readme": "A tribute to Commodore's 1982 Christmas demo: about nine minutes of scenes on one disk side, then it starts again. The original is for PAL and stops on NTSC machines. This version runs all of it, including the restart, with the music at its original pitch and speed.\n\nThe original is by majdnemkocka (idea and supervision) and Claude Opus 5.6 (code, graphics, music): https://github.com/majdnemkocka/seasons-greetings-from-a-commodore\n\nThe adaptation was done by an AI, Claude, with a human testing the result. It is unofficial: the author of the original wasn't involved, and all credit for the demo goes to them.\n\n- **This disk is for NTSC only.** On PAL, use the original. Both are built from the same source with a switch, and the NTSC changes leave the PAL build exactly as it was.\n- **Tested:** VICE (6567R8 and 8562), two full passes. Every scene up to the snowman was also tested on a real NTSC C64, and the human tester approved the complete disk.\n- **NTSC models:** the oldest NTSC machines (6567R56A) aren't supported.\n- **Drive:** a real 1541 or an accurate emulation of one (Ultimate, Pi1541, VICE). SD2IEC probably won't work, as with the original.\n- **Known differences:** movement pauses in every sixth picture to keep the PAL speed. The effects on the monitor in the commercial aren't at exactly the same point as on PAL. In the opening, the bells and wind are slightly less even.\n\nLicenses: MIT for the demo (`LICENSE`), BSD 3-Clause for the Bitfire loader (`LICENSE-bitfire`).",
+ "files": [
+  {
+   "original": "../original.d64",
+   "fixed": "../SeasonsGreetings_NTSC_v1.0.d64",
+   "name": "seasons-greetings.d64"
+  }
+ ],
+ "extra": [
+  [
+   "LICENSE",
+   "LICENSE"
+  ],
+  [
+   "LICENSE-bitfire",
+   "LICENSE-bitfire"
+  ]
+ ]
+}

@@ -1,0 +1,4114 @@
+diff --git a/build.sh b/build.sh
+index c3320e9..bb03444 100755
+--- a/build.sh
++++ b/build.sh
+@@ -4,7 +4,8 @@
+ set -e
+ cd "$(dirname "$0")"; D=$PWD
+ export BITFIRE=${BITFIRE:-$HOME/w/bitfire} KARACSONY=$D/karacsony GYERTYA=$D/gyertya
+-mkdir -p ki
++mkdir -p ki; LEMEZ=karacsony-teljes; [ "${NTSC:-0}" = 0 ] || LEMEZ=$LEMEZ-ntsc     # NTSC=1 ./build.sh: the disk for 60 Hz machines
++export NTSC=${NTSC:-0}
+ if [ -z "$CSAK_LEMEZ" ]; then
+   python3 tools/felirat.py > ki/felirat.log
+   ./karacsony/build.sh > ki/karacsony.log 2>&1 || { tail ki/karacsony.log; exit 1; }
+@@ -17,10 +18,10 @@ if [ -z "$CSAK_LEMEZ" ]; then
+ fi
+ # --- a lemez; a fajlok sorrendje maga a forgatokonyv
+ cd karacsony; z=../
+-tools/lemez.sh $D/ki/karacsony-teljes.d64 build/n1.lz build/n2.lz build/veg.prg build/e1.prg build/e2.prg build/lakoB.prg build/h.lz build/f3.lz zoom/build/Z?.prg \
++tools/lemez.sh $D/ki/$LEMEZ.d64 build/n1.lz build/n2.lz build/veg.prg build/e1.prg build/e2.prg build/lakoB.prg build/h.lz build/f3.lz zoom/build/Z?.prg \
+   $z/fa/build/F1.lz $z/fa/build/F1b.lz $z/fa/build/F2.lz $z/fa/build/F3.lz $z/fa/build/F4.lz $z/fa/build/F5.lz $z/fa/build/F6.lz $z/fa/build/F7.lz \
+   $z/gyertya/build/GY.lz $z/varos/build/V1.lz $z/varos/build/V2.lz $z/rozsa/build/R1.lz $z/rozsa/build/R2.lz $z/hoember/build/H1.lz $z/hoember/build/H2.lz \
+   $z/reklam/build/R1.lz $z/reklam/build/R5.lz $z/reklam/build/R2.lz $z/reklam/build/R3.lz $z/reklam/build/R4.lz build/k1.lz build/k2.lz build/k4.lz build/k3.lz
+ cd $D
+ for r in fa/build/karacsonyfa gyertya/build/gyertya varos/build/varos rozsa/build/rozsaablak hoember/build/hoember reklam/build/reklam; do [ ! -f $r.prg ] || cp $r.prg ki/; done
+-sha1sum ki/karacsony-teljes.d64; c1541 -attach ki/karacsony-teljes.d64 -list 2>/dev/null | tail -1
++sha1sum ki/$LEMEZ.d64; c1541 -attach ki/$LEMEZ.d64 -list 2>/dev/null | tail -1
+diff --git a/fa/src/fa.asm b/fa/src/fa.asm
+index 5e6baf3..3353888 100644
+--- a/fa/src/fa.asm
++++ b/fa/src/fa.asm
+@@ -220,6 +220,16 @@ NMH     = $3a00
+         sta $d01a
+         lda #$ff
+         sta $d019
++        !if NTSC {
++        lda #<20403
++        sta $dc06
++        lda #>20403
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        }
+         cli
+         jmp fo
+ 
+@@ -234,9 +244,21 @@ irq     pha
+         pha
+         lda #$35
+         sta $01
++        !if NTSC {
++        lda $d019
++        lsr
++        bcc zeneirq
++        }
+         lda #1
+         sta $d019
+         jmp (ivec)
++!if NTSC {                      ; the music by timer, every 20404 cycles: evenly, 50 times a second
++zeneirq lda $dc0d
++        cli
++        jsr music_play
++        sei
++        jmp irqv
++}
+ irqv    pla
+         sta $01
+         pla
+@@ -247,6 +269,7 @@ irqv    pla
+         rti
+ 
+ i_kocka !if MERES { inc $0702 }
++        !if NTSC { jmp nt_kocka } else {
+         lda fut                 ; kepvaltas elsokent: igy a ket iras a sorok kozti kioltasba esik
+         bne +
+         ldx u18
+@@ -306,6 +329,7 @@ i_kocka !if MERES { inc $0702 }
+         dec fut
+         inc kt
+         jmp irqv
++        }
+ scl     !byte $c3,$83,$43
+ 
+ i_csill !if MERES { inc $0703 }
+@@ -583,7 +607,7 @@ munka   lda szinbe
+         and kt
+         bne .nk
+         jsr korok
+-.nk     jsr music_play
++.nk     !if NTSC = 0 { jsr music_play }
+         jsr halvany
+         jsr gyujt
+         ; --- utesre
+@@ -726,7 +750,14 @@ munka   lda szinbe
+         lda kt
+         and #2
+         beq .pih
+-+       jsr sorszint
+++       !if NTSC {              ; the row colors of the spiral only when the spokes are not sorted (csavar)
++        lda felez
++        and kt
++        and #1
++        bne +
++        }
++        jsr sorszint
+++
+         lda uzem
+         sta kuz
+         bne +
+@@ -1706,6 +1737,11 @@ fo      lda #0                  ; a szoba halvanyul, a fuzer alulrol felfele gyu
+         tay
+         dex
+         bpl -
++        !if NTSC {
++        lda #$7f
++        sta $dc0d
++        lda $dc0d
++        }
+         jmp $a000
+         } else {
+ -       jmp -
+@@ -1923,8 +1959,96 @@ skala   !bin "build/skala.bin"
+ KODVEG:
+         !if * > ZENE { !error "a kod belelog a zenebe: ", * }
+ * = ZENE
++        !if NTSC { ZSEI = 1 }
+         !src "src/zene.asm"
+         !src "build/zene_adat.asm"
++        !if NTSC {
++        !zone nt
++; 50 updates in 60 frames, called on line 236. A frame is 263 lines and the spiral needs up to 1.1 of it, so an update
++; may also end late: until line 36 of the next picture the result is still shown at once and the next update starts.
++; What does not fit is made up in the sixth frame, which has no update of its own.
++hatod   !byte 6
++jar     !byte 0                 ; updates owed
++kesz    !byte 1                 ; 1: an update is ready to be shown
++nt_kocka
++        lda #<i_csill
++        sta ivec
++        lda #>i_csill
++        sta ivec+1
++        lda #48
++        sta $d012
++        dec hatod
++        bne +
++        lda #6
++        sta hatod
++        bne ++
+++       inc jar
++++      lda fut
++        beq .valt
++.ki     jmp irqv
++.valt   lda kesz
++        beq .uj
++        ldx u18
++        lda udd
++        stx $d018
++        sta $dd00
++        dec kesz
++        lda u16
++        sta $d016
++        lda faz
++        sta lfaz
++        ldy scrp+1
++        lda udd
++        ldx u18
++        cpx #$64
++        beq +
++        tax
++        ldy scl,x
+++       sty scrp+1
++        lda hatso
++        sta elso
++        eor #56
++        sta hatso
++        lda kuz
++        sta luz
++        lda knf
++        sta mv
++        lda prio
++        sta lprio
++        jsr atir
++.uj     lda jar
++        beq .ki2
++        dec jar
++        inc fut
++        cli
++        jsr munka
++        sei
++        dec fut
++        inc kt
++        inc kesz
++        lda jar                 ; line 236 has passed meanwhile
++        beq .ki2
++-       bit $d011
++        bmi .sor
++        lda $d012
++        cmp #36
++        bcc .sor
++        cmp #236
++        bcc .keso
++        cmp #251                ; the change must not fall into the last two rows of the picture
++        bcc -
++.sor    lda $d012               ; nor into the middle of a line
++-       cmp $d012
++        beq -
++        jmp .valt
++.keso   inc kihagy
++        lda jar                 ; not more than one frame can be made up
++        cmp #3
++        bcc .ki2
++        lda #2
++        sta jar
++.ki2    jmp irqv
++        }
+ ZVEG:
+         !if * > NPL { !error "zene hossz ", * }
+ * = $9e00
+diff --git a/fa/tools/lemez.py b/fa/tools/lemez.py
+index 19d4479..8289a03 100644
+--- a/fa/tools/lemez.py
++++ b/fa/tools/lemez.py
+@@ -5,7 +5,7 @@ B = os.environ['BITFIRE']; K = os.environ['KARACSONY']; DALI = B + '/packer/dali
+ rd = lambda f: open('build/' + f, 'rb').read()
+ HELY = [0x4800, 0x6000, 0x6800, 0x7000, 0x7800, 0xa000, 0xa800, 0xb000, 0xb800, 0xc800, 0xe000, 0xe800, 0xf000, 0xf800, 0x5000, 0x5800]
+ def fordit(lemez, kov, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(os.environ.get('MERES', 0))}\nLASSU = {int(os.environ.get('LASSU', 0))}\nZENE = $2b30\n')
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(os.environ.get("MERES", 0))}\nLASSU = {int(os.environ.get("LASSU", 0))}\nZENE = $2b30\nNTSC = {int(os.environ.get("NTSC", 0))}\n')
+     subprocess.run(['acme', '-f', 'cbm', '-l', 'build/fa.lab', '-o', 'build/' + ki, 'src/fa.asm'], check=True)
+     d = rd(ki); assert d[:2] == b'\x10\x08'; return d[2:]
+ def mem(kod):
+diff --git a/gyertya/src/fo.asm b/gyertya/src/fo.asm
+index 031a1f9..6e6675b 100644
+--- a/gyertya/src/fo.asm
++++ b/gyertya/src/fo.asm
+@@ -32,6 +32,7 @@ fo      ldx #1
+         lda #0
+         sta kesz
+         sta kihagy
++        !if NTSC { jsr nt_ora }
+         cli
+         jsr lang                ; az elso langkep, mielott latszana
+ .kor    lda kesz
+diff --git a/gyertya/src/gyertya.asm b/gyertya/src/gyertya.asm
+index d0f67f9..d4c501b 100644
+--- a/gyertya/src/gyertya.asm
++++ b/gyertya/src/gyertya.asm
+@@ -5,6 +5,7 @@
+         !cpu 6510
+         !src "build/kapcsolok.inc"
+         !if LEMEZ { !src "build/lakoB.inc" }
++        !if NTSC { ZSEI = 1 }
+         !src "src/zene_nl.asm"
+         !src "build/gen.inc"
+ ; --- nulla lap ($30-$59 zene, $c0-$ca betolto)
+@@ -59,6 +60,7 @@ inl     = $b2
+ inv     = $b3
+ ink     = $b4                   ; kiteres + 4
+ t_ing   = $b5
++!if NTSC { IVEC = $b7 } else { IVEC = $fffe }
+ 
+ SCR     = $4000
+ CS1     = $4800
+@@ -96,6 +98,34 @@ s_dol   !bin "build/sor_dol.bin"
+         !bin "build/mezo.bin"
+         !src "build/zene_adat.asm"
+         !src "src/fk.asm"
++        !if NTSC {
++hatod   !byte 6                 ; every sixth frame (6) the movement stands still: 50 steps a second
++nt_irq  pha
++        txa
++        pha
++        tya
++        pha
++        lda $d019
++        lsr
++        bcc +
++        lda #1
++        sta $d019
++        jmp (IVEC)
+++       lda $dc0d               ; not the raster but the music's timer, every 20404 cycles: evenly, 50 times a second
++        cli
++        jsr music_play
++        sei
++        jmp irqv
++nt_ora  lda #<20403
++        sta $dc06
++        lda #>20403
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        rts
++        }
+ Z1V:
+         !if * > $a000 { !error "zene ", * }
+         !src "src/veg.asm"
+@@ -238,9 +268,15 @@ indul   sei
+         lda #>nmi
+         sta $fffb
+         lda #<i_a
+-        sta $fffe
++        sta IVEC
+         lda #>i_a
++        sta IVEC+1
++        !if NTSC {
++        lda #<nt_irq
++        sta $fffe
++        lda #>nt_irq
+         sta $ffff
++        }
+         lda ut_x
+         sta px
+         lda ut_y
+@@ -290,6 +326,9 @@ indul   sei
+ 
+ ; ===================== megszakitasok =====================
+ nmi     rti
++        !if NTSC {
++        !macro be { }           ; nt_irq has done this
++        } else {
+         !macro be { pha
+         txa
+         pha
+@@ -297,10 +336,11 @@ nmi     rti
+         pha
+         lda #1
+         sta $d019 }
++        }
+         !macro kov .c, .l { lda #<.c
+-        sta $fffe
++        sta IVEC
+         lda #>.c
+-        sta $ffff
++        sta IVEC+1
+         lda #.l
+         sta $d012
+         jmp irqv }
+@@ -315,14 +355,25 @@ irqv    pla
+         rti
+ ; 230. sor: zene, majd a felso ov sprite-jai (a kep mar elhagyta oket)
+ i_a     +be
++        !if NTSC {
++        dec hatod
++        bne .nt1
++        lda #6
++        sta hatod
++        lda uzem
++        bne .nt2
++        +kov i_a, 230
++.nt1
++        }
+         inc kt
+         lda uzem
+         bne .szoba
+         jsr pont                ; csak a fenypont es a szikrai
+         jsr szikra
+         +kov i_a, 230
+-.szoba  jsr music_play
++.szoba  !if NTSC = 0 { jsr music_play }
+         jsr inga
++.nt2
+ -       lda $d011               ; a kep aljaig a felso ovet nem szabad bantani
+         bmi +
+         lda $d012
+@@ -430,9 +481,9 @@ i_a     +be
+         adc #106
+         sta .bl
+         lda #<i_b
+-        sta $fffe
++        sta IVEC
+         lda #>i_b
+-        sta $ffff
++        sta IVEC+1
+ .bl = *+1
+         lda #0
+         sta $d012
+@@ -504,7 +555,13 @@ i_d     +be
+         ldx #PSP+S_G1+3
+         sta SCR+$3fe
+         stx SCR+$3ff
++        !if NTSC {
++        lda hatod
++        cmp #6
++        beq +
++        }
+         inc kesz                ; a lang savja elmult: johet a kovetkezo kocka
+++
+         +kov i_e, 178
+ ; 178: az asztalon allo gomb, es a lang tukorkepe a lapon
+ i_e     +be
+diff --git a/gyertya/src/veg.asm b/gyertya/src/veg.asm
+index 2f7963f..a2f4a80 100644
+--- a/gyertya/src/veg.asm
++++ b/gyertya/src/veg.asm
+@@ -99,6 +99,18 @@ i_v     pha
+         pha
+         lda #$35
+         sta $01
++        !if NTSC {              ; not the raster: the timer of the music
++        lda $d019
++        lsr
++        bcs +
++        lda $dc0d
++        cli
++        jsr music_play
++        sei
++        jmp vki
++vhatod  !byte 6                 ; every sixth frame (6) stands still: 50 steps a second
+++
++        }
+         lda #1
+         sta $d019
+ .iv     jmp i_also
+@@ -125,6 +137,14 @@ i_also  lda #$0b                ; DEN=0 a 48. sorban: nincs rossz sor, a sprite-
+         sta $d01d
+         lda #$02
+         sta $d018
++        !if NTSC {
++        dec vhatod
++        bne +
++        lda #6
++        sta vhatod
++        jmp .g5
+++
++        }
+         lda vgf                 ; a kamera emelkedik
+         clc
+         adc vseb
+@@ -273,10 +293,19 @@ i_also  lda #$0b                ; DEN=0 a 48. sorban: nincs rossz sor, a sprite-
+         sta $d012
+         lda #1                  ; ha a 251. sort varva ertuk el, a jelzes ujra all
+         sta $d019
++        !if NTSC {
++        lda vhatod
++        cmp #6
++        bne +
++        jmp vki
+++       lda hz
++        bne .rz
++        } else {
+         lda hz
+         beq .hg
+         jsr music_play
+         jmp .rz
++        }
+ .hg     jsr hang
+ .rz     cli                     ; a rajzolas hosszu: a savvaltok kozben is jonnek
+         jsr rajzol
+@@ -567,12 +596,17 @@ cel_h   !byte $c4,$c4,$c4,$c4,$c5,$c5,$c5,$c5,$c6,$c6,$c6,$c6
+ 
+ ; --- hatterhang: szel a szuron at, egyre kozelebbi csengok
+         !zone hang
+-hang_be ldx #$17
++hang_be !if NTSC {
++        lda #$7f                ; no more music
++        sta $dc0d
++        lda $dc0d
++        }
++        ldx #$17
+         lda #0
+ -       sta $d400,x
+         dex
+         bpl -
+-        lda #$1c
++        lda #$1c-NTSC
+         sta $d401
+         lda #$b9
+         sta $d405
+@@ -583,9 +617,9 @@ hang_be ldx #$17
+         sta $d417
+         lda #$1f
+         sta $d418
+-        lda #$66
++        lda #$66-NTSC*4         ; the clock is 3.8 % faster
+         sta $d408
+-        lda #$f0
++        lda #$f0-NTSC*9
+         sta $d40f
+         lda #$05
+         sta $d40d
+diff --git a/gyertya/tools/lemez.py b/gyertya/tools/lemez.py
+index 54a14ce..ddf1d19 100644
+--- a/gyertya/tools/lemez.py
++++ b/gyertya/tools/lemez.py
+@@ -3,7 +3,7 @@
+ import subprocess, os
+ DALI = os.environ['BITFIRE'] + '/packer/dali/dali'; e = os.environ.get
+ def fordit(lemez, kov, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nSZEMET = {int(e("SZEMET", 0))}\n')
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nSZEMET = {int(e("SZEMET", 0))}\nNTSC = {int(e("NTSC", 0))}\n')
+     subprocess.run(['acme', '-f', 'cbm', '-l', 'build/gy.lab', '-o', 'build/' + ki, 'src/gyertya.asm'], check=True); d = open('build/' + ki, 'rb').read(); return d[0] | d[1] << 8, d[2:]
+ def csomag(ki, a, b, *o):
+     open('build/tmp.prg', 'wb').write(bytes([a & 255, a >> 8]) + b); subprocess.run([DALI, *o, '-o', 'build/' + ki, 'build/tmp.prg'], check=True, stdout=subprocess.DEVNULL); return os.path.getsize('build/' + ki)
+diff --git a/hoember/src/hoember.asm b/hoember/src/hoember.asm
+index 19cf8f3..da231ad 100644
+--- a/hoember/src/hoember.asm
++++ b/hoember/src/hoember.asm
+@@ -23,6 +23,7 @@ t3      = $0c
+ t4      = $0d
+ jel     = $0e
+ kih     = $0f
++ujsz    = $0f                   ; NTSC: 1: new colors of the lights at the next step
+ ido     = $10                   ; 16 bit
+ xr      = $12                   ; hely a mult-gyuruben
+ alak    = $13
+@@ -69,7 +70,24 @@ bpt     = $74                   ; also resz ket fele
+ cpt     = $76
+ veg     = $78
+ mz      = $79
++!if NTSC {
++IVEC    = $7a                   ; the raster handler of the moment; $fffe points to nt_irq
++hatod   = $7c                   ; 6: the frame in which the movement stands still (50 steps a second)
++sbeat   = $7d                   ; beat and tick, counted by the main loop: one tick per step, whatever the timer does
++sbeatc  = $7e
++hojar   = $7f                   ; steps of the snow still to do
++elokesz = $83                   ; 1: the next step has been calculated already (elo_sz)
++all     = $80                   ; $40: a frame that stands still has begun, $80: and its last lights have been shown (irqa)
++NTI     = $0100                 ; nt_irq: the bottom of the stack page is free
++ZSEI    = 1
++} else {
++IVEC    = $fffe
++}
+         !src "src/zene_nl.asm"
++!if NTSC = 0 {
++sbeat   = beat
++sbeatc  = beatc
++}
+         !src "build/konst.asm"
+ eli     = $84                   ; $84-$a1 eltolas-index, $a2-$bf keppont
+ elp     = $a2
+@@ -179,13 +197,14 @@ be      ldx #$ff
+         sta ido
+         sta ido+1
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
+         lda #214
+         sta $d012
+         lda #2
+         sta $dd00
++        !if NTSC { jsr nt_ora }
+         lda #$18
+         sta $d018
+         sta $d016
+@@ -202,9 +221,17 @@ be      ldx #$ff
+ .csb    !byte 0,$06, 3,$06, 5,$18, 8,$3c, 11,$18, 16,$0c, 18,$c0, 21,$c0, 32,$06, 33,$01, 34,$80, 36,$03, 37,$c0, 39,$01, 40,$80, 44,$c0, 46,$01, 47,$e0, 50,$c0, 54,$60, 57,$60
+ .cse
+ .kp     !byte 1,2,0,3
+-.z      !byte 0,$f0,0,0,$80,$00,$82, 0,70,$b4,$2f
++.z      !byte NTSC*$3a,$f0-NTSC*9,0,0,$80,$00,$82, 0,70,$b4,$2f
+ rt      rti
+ irq0    pha                     ; toltes alatt: gramofonsercegés
++        !if NTSC {
++        dec hatod
++        bpl +
++        lda #5
++        sta hatod
++        bne irq0v
+++
++        }
+         inc ido
+         lda ido
+         asl
+@@ -227,7 +254,7 @@ irq0    pha                     ; toltes alatt: gramofonsercegés
+         tay
+         pla
+         tax
+-        lda #1
++irq0v   lda #1
+         sta $d019
+         pla
+         rti
+@@ -523,11 +550,13 @@ epit    lda #>TBF               ; a forras felre: $e000
+ 
+ ; ---------- a mozgas kezdete
+         !zone kezd
+-kezd    lda #0
++kezd    !if NTSC = 0 {          ; still 0 since be
++        lda #0
+         sta sp
+         sta sp+1
+         sta qp
+         sta szem
++        }
+         lda #5
+         sta qp+1
+         lda #NF
+@@ -557,12 +586,63 @@ kezd    lda #0
+         sta $d015
+         lda #1
+         sta aktiv
++        !if NTSC {
++        lda beat
++        sta sbeat
++        lda beatc
++        sta sbeatc
++        }
+         lda #0
+         sta jel
+         rts
+ 
+ ; ===================== fociklus =====================
+         !zone fo
++        !if NTSC {
++; 50 steps in 60 frames. A step with everything needs more than a frame of 263 lines. So the body always comes first and in time,
++; the snow is done in the sixth frame, which has no step, and before it.
++fo      lda jel
++        beq .ho
++        lda $d011               ; a step must begin after the lights of the last picture (irq_vege), and early enough
++        bmi .lep                ; for the body to be ready before the beam gets there
++        lda $d012
++        cmp #10
++        bcc .lep
++        cmp #214
++        bcs .lep
++        lda IVEC
++        cmp #<irqa
++        beq .lep
++.ho     bit all                 ; no step in this frame: but the lights have used the sprites of the hat
++        bpl +
++        asl all
++        jsr kalap
+++       ldx hatod               ; first hatod, then jel: irq_vege changes both
++        lda jel
++        bne fo
++        dex
++        beq .hoe                ; the next frame has no step (and needs the hat as it is now)
++        jsr elo_sz
++        ldx hatod
++        cpx #6
++        bne fo                  ; this one has a step to come
++        lda $d012
++        cmp #HOK
++        bcc .hoe
++        cmp #195
++        bcc fo
++.hoe    lda hojar
++        beq fo
++        dec hojar
++        jsr hoeses
++        jmp fo
++.lep    dec jel
++        lda #0
++        sta all
++        jsr elo_sz
++        dec elokesz
++HOK     = 130                   ; the snow may start until this line
++        } else {
+ fo      lda jel
+         beq fo
+         cmp #2
+@@ -570,12 +650,16 @@ fo      lda jel
+         inc kih
+ +       lda #0
+         sta jel
++        }
+         lda veg
+         beq +
+         jmp feherit
+-+       jsr szamol
+++       !if NTSC { jsr szamol2 } else { jsr szamol }
+         ldx alak
+         jsr BF
++        !if NTSC {
++        jsr also
++        } else {
+         lda valt
+         eor #1
+         sta valt
+@@ -583,6 +667,7 @@ fo      lda jel
+         jsr .b
+         jmp ++
+ +       jsr .c
++        }
+ ++      jsr felir               ; felirat, hoeses, vagy a hangnemvaltas fenyei
+         jsr gyerek
+         !if MERES {
+@@ -597,19 +682,54 @@ fo      lda jel
+ +       sta $0711
+         }
+         jmp fo
++!if NTSC {
++also    ldx alak                ; the drawing code needs the shape in X
++        lda valt
++        eor #1
++        sta valt
++        beq .c
++        }
+ .b      jmp (bpt)
+ .c      jmp (cpt)
+ 
+-szamol  jsr esemeny
++        !if NTSC {
++; what a step calculates (dance, spine: 36 lines) does not show, so it is done as soon as the last step has been drawn
++elo_sz  lda elokesz
++        ora all
++        bne elo_ki
++        inc elokesz
++        jsr nt_ut
++elore   jsr esemeny
++        jsr fizika
++        jmp gerinc
++elo_ki  rts
++        }
++szamol  !if NTSC {
++        jsr elore
++szamol2 jsr lyz_be
++        } else {
++        jsr esemeny
+         jsr fizika
+         jsr gerinc
++        }
++        !if NTSC {
++        jsr fenyek
++        lda aktiv
++        beq +
++-       lda IVEC                ; until line 214 the last lights still use the sprites of the hat, and irqa must see
++        cmp #<irqa              ; the ball before it moves
++        beq -
+++       jsr golyo
++        } else {
+         jsr golyo
+         jsr fenyek
++        }
++        !if NTSC { jsr kalap }
+         jmp fejek
+ 
+ ; --- utesenkenti esemenyek
+         !zone es
+-esemeny ldx beat
++esemeny ldx sbeat
+         dex
+         stx ut
+         cpx utu
+@@ -659,8 +779,12 @@ esemeny ldx beat
+         bne *+6
+         lda #1
+         sta szem
++        !if NTSC {
++        inc ujsz                ; the colors at the start of the step
++        } else {
+         jsr szinek
+         ldx ut
++        }
+         cpx #124
+         bne .ki
+         lda #2
+@@ -697,7 +821,7 @@ esemeny ldx beat
+         lda #1
+         sta gakt
+         rts
+-.nem    lda beatc               ; a kesleltetett nyolcad
++.nem    lda sbeatc               ; a kesleltetett nyolcad
+         cmp #7
+         beq .gz
+         cmp #4                  ; hogolyok: 4 kockaval az utes elott indulnak, igy 44 kocka mulva pont utesre csapodnak be
+@@ -727,6 +851,7 @@ esemeny ldx beat
+ 
+ ; a fuzer szinei: utesenkent korbelep, ritkan fehren felvillan
+         !zone szi
++!macro szinek {
+ szinek  lda ut
+         and #3
+         tay
+@@ -741,6 +866,8 @@ szinek  lda ut
+         bpl -
+         rts
+ .c      !byte 10,7,13,14
++}
++        !if NTSC = 0 { +szinek }  ; NTSC: at $0400, there is no room here
+ 
+ ; --- rugok. p += v, v += (cel-p)>>k, v -= v>>c
+ !macro asr .n { !for i, 1, .n {
+@@ -785,6 +912,19 @@ szinek  lda ut
+         sta .p+1
+ }
+         !zone fiz
++!macro lyzk {
++        lsr                     ; LYP + alak*64
++        lsr
++        clc
++        adc #>LYP
++        sta lyz+1
++        lda alak
++        ror
++        ror
++        ror
++        and #$c0
++        sta lyz
++}
+ fizika  +rugo sp, sv, stg, 0, 5, 4
+         +rugo rp, rv, rtg, 0, 5, 3
+         +rugo qp, qv, .ny, $80, 3, 3
+@@ -811,17 +951,7 @@ fizika  +rugo sp, sv, stg, 0, 5, 4
+         bcc *+4
+         lda #15
+         sta alak
+-        lsr                     ; LYP + alak*64
+-        lsr
+-        clc
+-        adc #>LYP
+-        sta lyz+1
+-        lda alak
+-        ror
+-        ror
+-        ror
+-        and #$c0
+-        sta lyz
++        !if NTSC = 0 { +lyzk }     ; NTSC: at the start of the step, the lights of the last picture still need the old one
+         rts
+ .ny     !byte 5
+ 
+@@ -882,7 +1012,12 @@ fenyek  lda ut                  ; a 24-31. utesben alulrol felfele gyullad ki
+ 
+ ; --- kalap, arc, sal, karok helye
+         !zone fej
+-fejek   ldy xr
++        !if NTSC {
++kalap                           ; the hat by itself: needed in every frame
++        } else {
++fejek
++        }
++        ldy xr
+         ldx alak
+         lda y_kal,x
+         sta t1
+@@ -954,6 +1089,10 @@ fejek   ldy xr
+         sta $d02b
+         lda #%00111000
+         sta $d01c
++        !if NTSC {
++        rts
++fejek
++        }
+ ; arc es orr
+         ldx HR+256-T_ARC,y
+         lda arckt,x
+@@ -1375,15 +1514,15 @@ feherit lda #0
+         sta $d020
+         jmp $4000
+ ; a keret: feher sav a 107. sortol +-kny2 sorig, haromlepcsos szelekkel; irqk utan a kocka munkaja: a zene
+-SAVV    = 181
++SAVV    = 181-NTSC*41           ; NTSC: the last line is 262
+ kny2    !byte 8                 ; a felso szel 9 soros: ennyi hely kell az also elott
+ savbe   sei
+         lda #0
+         sta $d015
+ irqt_be lda #<irqt
+-        sta $fffe
++        sta IVEC
+         lda #>irqt
+-        sta $ffff
++        sta IVEC+1
+         lda #107
+         sec
+         sbc kny2
+@@ -1419,7 +1558,8 @@ savszel sta .so+1               ; negy szin, haromsoronkent
+ .fel    !byte 1,15,12,11
+ .le     !byte 0,11,12,15
+         !if >.fel != >(.le+3) { !error "a sav szinei laphataron" }
+-irqt    pha
++irqt    !if NTSC { lda ia }
++        pha
+         txa
+         pha
+         tya
+@@ -1427,9 +1567,9 @@ irqt    pha
+         lda #<.fel
+         jsr savszel
+         lda #<irqk
+-        sta $fffe
++        sta IVEC
+         lda #>irqk
+-        sta $ffff
++        sta IVEC+1
+         lda #107
+         clc
+         adc kny2
+@@ -1441,7 +1581,8 @@ irqt    pha
+         lda #1
+         sta $d019
+         bne .vi
+-irqk    pha
++irqk    !if NTSC { lda ia }
++        pha
+         txa
+         pha
+         tya
+@@ -1451,13 +1592,19 @@ irqk    pha
+         bcs +
+         lda #<.le
+         jsr savszel
++        !if NTSC {
++        jsr nt_lep
++        bcc *+7
++        jsr irqt_be
++        bne .vi
++        }
+         lda kny2
+         clc
+         adc #4
+         sta kny2
+         cmp #SAVV
+         bcs +
+-        inc jel
++        !if NTSC = 0 { inc jel }
+         jsr irqt_be
+         jmp ++
+ +       lda #1                  ; kesz: a keret vegig feher, mar csak a zene kell
+@@ -1467,12 +1614,17 @@ irqk    pha
+         sta $d012
+         lda #$3b
+         sta $d011
++        !if NTSC { inc jel }
++        !if NTSC = 0 {
+         inc jel
+ ++      inc ido
+         bne *+4
+         inc ido+1
+         cli
+         jsr music_play
++        }
++        !if NTSC {
++++      }
+ .vi     pla
+         tay
+         pla
+@@ -1566,6 +1718,13 @@ folt    sta .ve+1
+ 
+ ; ===================== megszakitasok =====================
+         !zone irq
++!if NTSC {
++MENTH   = 4
++!macro ment { stx ix            ; nt_irq has saved A
++        sty iy }
++!macro vissza { jmp nt_vi }
++} else {
++MENTH   = 6
+ !macro ment { sta ia
+         stx ix
+         sty iy }
+@@ -1573,8 +1732,17 @@ folt    sta .ve+1
+         ldx ix
+         lda ia
+         rti }
++}
+ ; 214. sor: zene, a kep teteje (pelyhek a test savja folott)
+ irqa    +ment
++        !if NTSC {
++        lda aktiv               ; then irq_vege has counted the step already
++        bne .akt
++        jsr nt_lep
++        bcs +
++        jsr vihar
+++       jmp .z
++        } else {
+         inc jel
+         inc ido
+         bne *+4
+@@ -1583,8 +1751,15 @@ irqa    +ment
+         bne *+8
+         jsr vihar
+         jmp .z
++        }
++.akt    !if NTSC { asl all }
+         ldx #4
+ .p      ldy .sp,x
++        !if NTSC {
++        lda hatod
++        cmp #6
++        beq +
++        }
+         lda ido
+         and .ses,x
+         bne +
+@@ -1642,15 +1817,17 @@ irqa    +ment
+ +       stx $d001
+         stx $d010
+ ++      lda #<irqb
+-        sta $fffe
++        sta IVEC
+         lda #>irqb
+-        sta $ffff
++        sta IVEC+1
+         lda #91
+         sta $d012
+-.z      lda #1
++.z      !if NTSC { jmp irq_ack } else {
++        lda #1
+         sta $d019
+         jsr music_play
+         +vissza
++        }
+ t5      !byte 0
+ .sp     !byte 1,2,5,6,7
+ .ses    !byte 0,1,1,0,1
+@@ -1676,23 +1853,26 @@ irqb    +ment
+         cpy #NF
+         bcs irq_vege
+         lda #<par0
+-        sta $fffe
++        sta IVEC
+         lda #>par0
+-        sta $ffff
++        sta IVEC+1
+         lda (lyz),y
+         sbc #ELO-1              ; C=0
+         sta $d012
++        !if NTSC { jmp irq_ack } else {
+         lda #1
+         sta $d019
+         +vissza
++        }
+ irq_vege
++        !if NTSC { jsr nt_lep }
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
+         lda #214
+         sta $d012
+-        lda #1
++irq_ack lda #1
+         sta $d019
+         +vissza
+ ; fenyparok: a sprite-ok a felszabadulas sorrendjeben: 0 / 3,4 / 2,1 / 5,6 / 7,0 ...
+@@ -1715,11 +1895,11 @@ irq_vege
+         clc                     ; ha mar ott tart, egybol folytatja
+         sbc $d012
+         bcs .kesobb
+-        jmp .kov+6
++        jmp .kov+MENTH
+ .kesobb lda #<.kov
+-        sta $fffe
++        sta IVEC
+         lda #>.kov
+-        sta $ffff
++        sta IVEC+1
+         +vissza
+ }
+ !macro par .a, .b, .elso, .mc, .kov {
+@@ -1805,9 +1985,9 @@ elotun  lda #1
+         lda #150
+         sta $d012
+         lda #<irqf
+-        sta $fffe
++        sta IVEC
+         lda #>irqf
+-        sta $ffff
++        sta IVEC+1
+         lda #1
+         sta $d019
+         cli
+@@ -1845,16 +2025,16 @@ elotun  lda #1
+         beq *+5
+         jmp .cik
+ -       lda kny                 ; a keret is kesz
+-        cmp #150
++        cmp #KNYV
+         bcc -
+         jsr vk
+         sei
+         lda #0
+         sta $d020
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
+         lda #$3b
+         sta $d011
+         lda #214
+@@ -1975,9 +2155,11 @@ mutat   lda .lo,x
+ ; a keret: fekete sav a kepernyo kozepetol (150. sor) +-kny sorig, negylepcsos szelekkel.
+ ; irqf: a sav teteje, utana a zene (megszakithatoan); irqg: a sav alja, utana a pelyhek
+ kny     !byte 0
++KNYV    = 150-NTSC*46           ; NTSC: the last line is 262
+ .fel    !byte 0,11,12,15
+ .le     !byte 1,15,12,11
+-irqf    pha
++irqf    !if NTSC { lda ia }
++        pha
+         txa
+         pha
+         tya
+@@ -1999,13 +2181,18 @@ irqf    pha
+         bpl *-7
+         bmi -
+ +       lda kny
+-        cmp #150
++        cmp #KNYV
+         bcs .f0
++        !if NTSC {
++        ldx hatod
++        dex
++        beq .f0
++        }
+         adc #3
+         sta kny
+ .f0     lda kny
+         beq .f1
+-        cmp #150
++        cmp #KNYV
+         bcs .f1                 ; kesz: a keret vegig fekete
+         lda #150
+         clc
+@@ -2019,26 +2206,33 @@ irqf    pha
+         lda #$bb
+         sta $d011
+         lda #<irqg
+-        sta $fffe
++        sta IVEC
+         lda #>irqg
+-        sta $ffff
++        sta IVEC+1
+         lda #1
+         sta $d019
++        !if NTSC {
++        jsr nt_lep
++        jmp .ki
++        }
+         inc jel
+         inc ido
+         bne *+4
+         inc ido+1
++        !if NTSC = 0 {
+         cli
+         jsr music_play
++        }
+         jmp .ki
+-irqg    pha
++irqg    !if NTSC { lda ia }
++        pha
+         txa
+         pha
+         tya
+         pha
+         lda kny
+         beq .g0
+-        cmp #150
++        cmp #KNYV
+         bcs .g0
+         ldx #3
+         ldy $d012
+@@ -2064,11 +2258,16 @@ irqg    pha
+         lda #8
+         sta $d012
+         lda #<irqf
+-        sta $fffe
++        sta IVEC
+         lda #>irqf
+-        sta $ffff
++        sta IVEC+1
+         lda #1
+         sta $d019
++        !if NTSC {
++        lda hatod
++        cmp #6
++        beq .ki
++        }
+         jsr vihar
+ .ki     pla
+         tay
+@@ -2076,6 +2275,98 @@ irqg    pha
+         tax
+         pla
+         rti
++        !if NTSC {
++; interrupts come from the raster and from CIA 1 timer B: the music, 5 calls in 6 frames, evenly spaced
++FAZ     = 1                     ; where in the cycle of six frames the music starts: chosen so that it seldom meets the drawing
++nt_ora  lda $d012
++        cmp #100
++        bne nt_ora
++        lda #FAZ
++        sta hatod
++        ldx #nt_v-nt_k-1
++-       lda nt_k,x
++        sta NTI,x
++        dex
++        bpl -
++        stx hojar               ; (0 below)
++        lda #1
++        sta sbeat               ; for the first call in kezd
++        inc hojar
++        inx
++        stx elokesz
++        stx ujsz
++        lda #<NTI
++        sta $fffe
++        lda #>NTI
++        sta $ffff
++        lda #<20513
++        sta $dc06
++        lda #>20513
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        rts
++nt_k    !pseudopc NTI {
++nt_irq  sta ia
++        lda $d019
++        lsr
++        bcc +
++        jmp (IVEC)
+++       lda ia
++        pha
++        txa
++        pha
++        tya
++        pha
++        lda $dc0d
++        cli
++        jsr music_play
++        pla
++        tay
++        pla
++        tax
++        pla
++        rti
++nt_vi   ldy iy
++        ldx ix
++        lda ia
++        rti
++nt_ut   dec sbeatc              ; the main loop's own count of the beat
++        bne +
++        lda #UTEM
++        sta sbeatc
++        lda sbeat
++        cmp #UTESEK
++        beq +
++        inc sbeat
+++       rts
++nt_lep  dec hatod               ; 50 steps in 60 frames; C = 1: the sixth frame
++        bne +
++        lda #6
++        sta hatod
++        lda #$40
++        sta all
++        sec
++        rts
+++       inc jel
++        inc ido
++        bne *+4
++        inc ido+1
++        clc
++        rts
++lyz_be  lda alak
++        +lyzk
++        lsr ujsz
++        bcc +
++        jmp szinek
+++       rts
++NTVEG
++        !if * > $0170 { !error "nt ", * }
++        }
++nt_v
++        }
+ ; ---------- elokeszites a feher kep alatt
+         !zone elo
+ elo     lda #>BM                ; bitkep biztonsagba
+@@ -2208,7 +2499,7 @@ kapcs   ldy ut
+         beq +
+         jsr kap_a
+ +       jmp kap_b
+-.fel    lda beatc
++.fel    lda sbeatc
+         cmp #10
+         bne .ho
+         iny                     ; a nyolcadon a kovetkezo szinek, ket hellyel odebb
+@@ -2223,9 +2514,13 @@ kapcs   ldy ut
+         dex
+         bpl -
+         rts
+-.ho     jmp hoeses
++.ho     !if NTSC {
++        inc hojar               ; the main loop does it
++        rts
++        } else { jmp hoeses }
+ .c      !byte 1,7,13,10
+         !src "build/kapcs.asm"
++        !if NTSC { +szinek }
+ KAPVEG
+         }
+         !if KAPVEG > $0800 { !error "kapcs hosszu ", KAPVEG }
+diff --git a/hoember/src/zaro.asm b/hoember/src/zaro.asm
+index fefccbd..3eca818 100644
+--- a/hoember/src/zaro.asm
++++ b/hoember/src/zaro.asm
+@@ -17,6 +17,11 @@ ZKF     = $4000 + S_CSOMOZ * 64
+         sei
+         ldx #$ff
+         txs
++        !if NTSC {
++        lda #$7f                ; no more music
++        sta $dc0d
++        lda $dc0d
++        }
+         ldx #0
+         txa
+ -       sta Z_KEP,x
+@@ -100,6 +105,14 @@ z_irq   pha
+         sta $01
+         lda #1
+         sta $d019
++        !if NTSC {              ; every sixth frame stands still: 50 steps a second
++        dec z_6
++        bne +
++        lda #6
++        sta z_6
++        jmp .kv
++z_6     !byte 6
+++       }
+         inc zvkt
+         bne *+4
+         inc zn
+@@ -154,7 +167,7 @@ z_irq   pha
+         lsr
+         adc #8
+         sta $d416
+-        pla
++.kv     pla
+         sta $01
+         pla
+         tay
+@@ -162,7 +175,7 @@ z_irq   pha
+         tax
+         pla
+         rti
+-z_sid   !byte 0,$20,0,0,$10,0,0, 0,0,0,0,0,0,0, 0,$18,0,0,$81,$aa,$a8, 0,8,$84,$1a
++z_sid   !byte 0,$20,0,0,$10,0,0, 0,0,0,0,0,0,0, NTSC*$1f,$18-NTSC,0,0,$81,$aa,$a8, 0,8,$84,$1a
+ z_y0    !byte 96,140,80,170,120,200,150,66
+ z_x     !byte 90,140,176,205,20,60,232,50
+ z_f     !byte 0,20,40,9,33,50,14,27
+diff --git a/hoember/src/zene_regi.asm b/hoember/src/zene_regi.asm
+index 6ad8653..b4ed055 100644
+--- a/hoember/src/zene_regi.asm
++++ b/hoember/src/zene_regi.asm
+@@ -166,9 +166,14 @@ music_play
+ +
+ .setf   ldy sidx
+         lda flo
++        !ifdef ZSEI {           ; ZSEI: other interrupts may come during the music, but not between the two halves of the pitch
++        php
++        sei
++        }
+         sta $d400,y
+         lda fhi
+         sta $d401,y
++        !ifdef ZSEI { plp }
+         lda vpl,x               ; lassan nyilo impulzus
+         ldy vi,x
+         clc
+diff --git a/hoember/tools/lemez.py b/hoember/tools/lemez.py
+index 356a0df..cd66b07 100644
+--- a/hoember/tools/lemez.py
++++ b/hoember/tools/lemez.py
+@@ -6,7 +6,7 @@ def csomag(ki, a, b, *o):
+     open('build/tmp.prg', 'wb').write(bytes([a & 255, a >> 8]) + b); subprocess.run([DALI, *o, '-o', 'build/' + ki, 'build/tmp.prg'], check=True, stdout=subprocess.DEVNULL); return os.path.getsize('build/' + ki)
+ def cimke(q, f='ho'): return int(re.search(rf'^\s*{q}\s*= \$([0-9a-f]+)', open(f'build/{f}.lab').read(), re.M)[1], 16)
+ def fordit(lemez, kov, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\n' + re.search(r'S_CSOMO = \d+\n', open('build/konst.asm').read())[0].replace('S_CSOMO', 'S_CSOMOZ'))
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nNTSC = {int(e("NTSC", 0))}\n' + re.search(r'S_CSOMO = \d+\n', open('build/konst.asm').read())[0].replace('S_CSOMO', 'S_CSOMOZ'))
+     subprocess.run(['acme', '-f', 'plain', '-l', 'build/za.lab', '-o', 'build/zona.bin', 'src/zaro.asm'], check=True)
+     subprocess.run(['acme', '-f', 'cbm', f'-DZVEG={cimke("ZVEG", "za")}', '-l', 'build/ho.lab', '-o', 'build/' + ki, 'src/hoember.asm'], check=True); d = open('build/' + ki, 'rb').read(); assert d[:2] == b'\x10\x08'; return d[2:]
+ for f in ('hoember.prg', 'H1.lz'): os.path.exists('build/' + f) and os.remove('build/' + f)
+diff --git a/hoember/tools/zene_regi.py b/hoember/tools/zene_regi.py
+index bacc8cf..0ba520b 100644
+--- a/hoember/tools/zene_regi.py
++++ b/hoember/tools/zene_regi.py
+@@ -2,7 +2,7 @@
+ """Deck the Halls (Nos Galan, walesi hagyomanyos, kozkincs), F-dur, electro swing. Negyed = 20 kocka, a nyolcadpar 13 + 7. 32 utem = 2560 kocka.
+ 0-3 regi gramofon; 4-7 hogolyozas (pizzicato, setalo basszus); 8-9 szunet: leeso kalap, ebredes; 10-25 tanc (AABA); 26-29 A G-durban; 30-31 zaras, hogolyo.
+ Szolamok: 1 dallam; 2 akkordok es pergo; 3 labdob es basszus."""
+-import math
++import os, math
+ N = 20; SW = 13
+ NOTE = {n: i for i, n in enumerate('C C# D D# E F F# G G# A A# B'.split())}
+ def n(s): return NOTE[s[:-1]] + 12 * int(s[-1])
+@@ -84,7 +84,7 @@ for b in range(UT + 1):
+ def asm(q, d): d = [int(x) & 255 for x in d]; return q + '\n' + ''.join('        !byte ' + ','.join(map(str, d[i:i + 24])) + '\n' for i in range(0, len(d), 24))
+ if __name__ == '__main__':
+   with open('build/zene_adat.asm', 'w') as f:
+-    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / 985248)) for i in range(96)]
++    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / (1022727 if os.environ.get("NTSC") == "1" else 985248))) for i in range(96)]
+     f.write(asm('freq_lo', [x & 255 for x in fr]) + asm('freq_hi', [x >> 8 for x in fr]))
+     wv, wn, st = [], [], []
+     for i in INST.values():
+diff --git a/karacsony/betolto/nyers.asm b/karacsony/betolto/nyers.asm
+index ab8d2a7..3e5b5d6 100644
+--- a/karacsony/betolto/nyers.asm
++++ b/karacsony/betolto/nyers.asm
+@@ -1,6 +1,8 @@
+ ; Kis nyers betolto (csomagolatlan fajlokhoz). A Bitfire resident.asm kivonata.
+ ; (c) Copyright 2021 by Tobias Bindhammer. All rights reserved. BSD 3-Clause, lasd LICENSE.
+ ; Csak a cim es a nulla lap mas, a meghajto oldali program ugyanaz.
++; NTSC: the CPU is 3.8 % faster than on PAL, the drive is not. As in the installer of Bitfire, the four accesses to $dd00
++; take one cycle more there (indexed, across a page). That installer only patches its own copy, not this one.
+ !macro nyers .zp {
+ load_addr = .zp
+ preamble = .zp+2
+@@ -36,31 +38,31 @@ raw_next lda #$ef               ; kovetkezo fajl
+ .tgt    stx .store+1
+         sta .store+2
+         sec
+-        ldx #$6d
++        !if NTSC { ldx #$7d } else { ldx #$6d }
+ .set    stx .gend
+         bcs .gentry
+ .gloop  lsr
+         lsr
+         ldx <$00
+-        ora $dd00
++        !if NTSC { ora $dd00-$37,x } else { ora $dd00 }
+         stx $dd02
+         ror
+         ror
+         ldx #$3f
+         sax .nib+1
+-        and $dd00
++        !if NTSC { and $dd00-$3f,x } else { and $dd00 }
+         stx $dd02
+ .nib    ora #0
+ .store  sta $b00b,y
+ .gentry lax <$00
+-.gend   adc $dd00
++.gend   !if NTSC { adc $dd00-$37,x } else { adc $dd00 }
+         stx $dd02
+         lsr
+         lsr
+         dey
+         cpy #1
+         ldx #$3f
+-        ora $dd00
++        !if NTSC { ora $dd00-$3f,x } else { ora $dd00 }
+         stx $dd02
+         !if >* != >.gloop { !error "a nyers betolto hurka laphataron fut at" }
+         bcs .gloop
+diff --git a/karacsony/boot/boot.asm b/karacsony/boot/boot.asm
+index c4b366b..940bedc 100644
+--- a/karacsony/boot/boot.asm
++++ b/karacsony/boot/boot.asm
+@@ -1,5 +1,6 @@
+ ; Inditoprogram: kiirja az eredeti feliratot, feltelepiti a betoltot, es elinditja a havazo toltokepet.
+         !cpu 6510
++        !src "build/gep.asm"
+         !src "build/lakoA.inc"
+         !src "build/keret.inc"
+         * = $0810
+@@ -100,7 +101,7 @@ tx2     !text "          please wait a minute          "
+ ; CIA1 A: 63 ciklusos, a raszterhez zart idozito; a falu hasznalja. Vegig jar.
+ ido     lda #0
+         sta $d011
+-        lda #62
++        !if NTSC { lda #64 } else { lda #62 }
+         sta $dc04
+         lda #0
+         sta $dc05
+@@ -118,6 +119,7 @@ ido     lda #0
+         bne --
+         nop
+         nop
++        !if NTSC { nop }        ; 66 cycles on lines of 65
+         iny                     ; 2
+         cpy $d012               ; 4
+         beq -                   ; 3 -> osszesen 64
+diff --git a/karacsony/build.sh b/karacsony/build.sh
+index 10ab36c..7994b3c 100755
+--- a/karacsony/build.sh
++++ b/karacsony/build.sh
+@@ -2,10 +2,11 @@
+ # Teljes forditas. Kell: acme, python3 + numpy + Pillow, valamint a Bitfire dali es d64write eszkoze (BITFIRE valtozo).
+ set -e
+ cd "$(dirname "$0")"; mkdir -p build
++echo "NTSC = ${NTSC:-0}                ; 0: PAL (312 lines of 63 cycles, 50 Hz), 1: NTSC (263 x 65, 60 Hz); written by build.sh" > build/gep.asm
+ B=${BITFIRE:-$HOME/w/bitfire}; DALI=$B/packer/dali/dali; D64=$B/d64write/d64write
+ python3 keret/dune.py; python3 keret/reteg.py; cp $B/loader/installer build/installer; cp $B/loader/loader_acme.inc build/lakoA.inc
+ acme -f cbm -l build/keret.lab -o build/keret.prg keret/keret.asm
+-sed -n 's/^\s*\(torol\|cimez2\)\s*= \(\$[0-9a-f]*\).*/\1 = \2/p' build/keret.lab > build/keret.inc
++sed -nE 's/^[[:space:]]*(torol|cimez2)[[:space:]]*= (\$[0-9a-f]*).*/\1 = \2/p' build/keret.lab > build/keret.inc
+ acme -f cbm -o build/boot0.prg boot/boot.asm
+ $DALI --sfx 0x0810 -o build/boot.prg build/boot0.prg >/dev/null
+ [ -n "$CSAK_KERET" ] || ./build2.sh
+diff --git a/karacsony/build2.sh b/karacsony/build2.sh
+index 4d591af..7caced8 100755
+--- a/karacsony/build2.sh
++++ b/karacsony/build2.sh
+@@ -6,8 +6,9 @@ B=${BITFIRE:-$HOME/w/bitfire}; DALI=$B/packer/dali/dali; b=$PWD/build
+ ( cd $B/loader; acme -I .. -f cbm -l $b/lakoB.lab -DCONFIG_LOADED=1 -DCONFIG_RESIDENT_ADDR=0x3c00 -DCONFIG_ZP_ADDR=0xc0 -DCONFIG_LAX_ADDR=0 \
+   -DCONFIG_INSTALLER_ADDR=0x1000 -DCONFIG_LOADER_ONLY=0 -DCONFIG_NEXT_DOUBLE=0 -DCONFIG_MOTOR_ALWAYS_ON=0 -DCONFIG_CRT=0 -DCONFIG_DEBUG=0 \
+   -DCONFIG_DEPACK_ONLY=0 -DCONFIG_GAPS=0 -o $b/lakoB.prg resident.asm )
++python3 tools/lako_ntsc.py build/lakoB.prg build/lakoB.lab
+ mkdir -p hid/build
+-sed -n 's/^\s*\(link_load_next_comp\|link_decomp\|link_load_next_raw\|lz_src\)\s*= \(\$[0-9a-f]*\).*/\1 = \2/p' build/lakoB.lab > hid/build/lakoB.inc
++sed -nE 's/^[[:space:]]*(link_load_next_comp|link_decomp|link_load_next_raw|lz_src)[[:space:]]*= (\$[0-9a-f]*).*/\1 = \2/p' build/lakoB.lab > hid/build/lakoB.inc
+ [ -n "$SKIP_NYITO" ] || ./nyito/build.sh
+ if [ -d falu/build/art ]; then SKIP_ART=1 ./falu/build.sh; else ./falu/build.sh; fi
+ ./zoom/build.sh
+@@ -24,7 +25,7 @@ $DALI --from 0xc400 --to 0xc800 -o k1.lz keret.prg
+ ( printf '\100\377'; tail -c +1027 keret.prg | head -c 186 ) > keret3.prg; $DALI -o k4.lz keret3.prg
+ ( printf '\340\005'; tail -c +1213 keret.prg | head -c 544 ) > keret2.prg
+ $DALI -o k2.lz keret2.prg
+-( printf '\000\002'; cat $B/loader/resident ) > lakoA.prg; $DALI -o k3.lz lakoA.prg
++( printf '\000\002'; cat $B/loader/resident ) > lakoA.prg; python3 ../tools/lako_ntsc.py lakoA.prg lakoA.inc; $DALI -o k3.lz lakoA.prg
+ ( printf '\000\220'; cat ../nyito/build/veg.bin ) > veg.prg
+ cd ..
+ tools/lemez.sh build/karacsony.d64 build/n1.lz build/n2.lz build/veg.prg build/e1.prg build/e2.prg build/lakoB.prg build/h.lz build/f3.lz $(ls zoom/build/Z?.prg) build/k1.lz build/k2.lz build/k4.lz build/k3.lz
+diff --git a/karacsony/falu/build.sh b/karacsony/falu/build.sh
+index 3042932..a2a19b6 100755
+--- a/karacsony/falu/build.sh
++++ b/karacsony/falu/build.sh
+@@ -4,6 +4,7 @@ set -e
+ cd "$(dirname "$0")"; mkdir -p build
+ [ -n "$SKIP_ART" ] || python3 tools/draw.py art/lekapcsolt.png art/felkapcsolt.png build/art
+ python3 tools/sotet.py; python3 tools/convert.py; python3 tools/music.py; python3 tools/score.py; python3 tools/tables.py
++[ "$NTSC" = 1 ] && SLIDE1=${SLIDE1:-42}
+ acme -f cbm -l build/labels.txt -DSLIDE1=${SLIDE1:-40} -DWAIT1=${WAIT1:-11} -DPAD1=${PAD1:-2} \
+   -DSLIDE=${SLIDE:-40} -DWAIT0=${WAIT0:-11} -DPADLOOP=3 -DPADNOP=2 -DPADBIT=1 ${HIST:+-DHIST=$HIST} -o build/falu.prg src/main.asm
+ ls -l build/falu.prg
+diff --git a/karacsony/falu/src/main.asm b/karacsony/falu/src/main.asm
+index 7f2c64d..baa14bd 100644
+--- a/karacsony/falu/src/main.asm
++++ b/karacsony/falu/src/main.asm
+@@ -6,6 +6,7 @@
+ ; $8000: szinterkepek (A/B), $8800: ablakarnyek, fust-sprite-ok, kis animaciok.
+ 
+ !cpu 6510
++!source "../build/gep.asm"
+ !source "build/tables_const.asm"
+ SCR_A   = $6000
+ SCR_B   = $6400
+@@ -106,7 +107,11 @@ FALU_be3 lda #0                 ; a B bank latszik
+         sta $fffa
+         lda #>nmi
+         sta $fffb
++        !if NTSC {              ; the first row is already behind the beam (it is above the visible picture)
++        lda #ROW0+15
++        } else {
+         lda #ROW0
++        }
+         sta $d012
+         lda #$3b
+         sta $d011
+@@ -143,13 +148,32 @@ main    lda vegm
+         jmp vegprg
+ +       lda ready
+         beq main
++        !if NTSC {
++        lda flip                ; the last picture is not shown yet
++        bne main
++        }
+         jsr kocka
+         jmp main
+ kocka   lda ready
++        !if NTSC {              ; ready: pictures owed. What is late is made up in the sixth frame.
++        beq ++
++        ldx vegm
++        bne +
++        cmp #3
++        bcc ++
++        inc lag
+++       lda #1
++++      sec
++        sbc #1
++        bcs +
++        lda #0
+++
++        } else {
+         cmp #2
+         bcc +
+         inc lag                 ; kimaradt kep (csak ellenorzeshez)
+ +       lda #0
++        }
+         sta ready
+ t_start inc frame
+         lda bank
+@@ -208,6 +232,7 @@ setupr
+         sta $d01b
+         sta $d01c
+         jsr row0_setup
++        !if NTSC { sta rowk }
+         lda #$ff
+         sta $d015
+         rts
+@@ -297,7 +322,7 @@ row0_setup                      ; a kovetkezo kep 0. sora
+         lda #ROW0
+         jsr set_y
+         lda #0
+-        sta rowk
++        !if NTSC = 0 { sta rowk }
+         rts
+ set_y   sta $d001
+         sta $d003
+@@ -366,6 +391,26 @@ irq_row inc $01                 ; I/O be
+ +
+         lda #1
+         sta $d019
++        !if NTSC {              ; the music: 5 calls in 6 frames, each 2 or 3 rows further down, so that they are 20 ms apart
++        txa
++        ldy hatod
++        cmp zsor-1,y
++        bne +
++        lda vegm
++        bne +
++        lda $01                 ; the next row may interrupt the music
++        pha
++        lda #$35
++        sta $01
++        cli                     ; stays so: the end of the music must not delay the next row
++        ldx #24                 ; then the next row does not come between the two halves of a pitch
++-       dex
++        bne -
++        jsr music_play
++        pla
++        sta $01
+++
++        }
+         pla
+         tay
+         pla
+@@ -373,6 +418,7 @@ irq_row inc $01                 ; I/O be
+         pla
+         dec $01
+         rti
++!if NTSC { zsor !byte 10,7,5,2,0,255 }
+ ; A sprite-ok miatti ingadozas kiegyenlitese a CIA idozitovel (HIST: meres).
+ !macro sync .base, .id {
+         lda #.base
+@@ -408,7 +454,7 @@ bgcol   lda #0                  ; a szegelyben a hatterszin a ho folytatasa
+         bne -
+         +sync SLIDE1, 1
+         lda #$33                ; RSEL=0: a keret nem zarul le
+-        ldx #$93                ; bitmap ki, a kovetkezo raszterszam 256 folotti: a szegelyben a $d021 latszik
++        ldx #$93-NTSC*$80       ; bitmap ki, a kovetkezo raszterszam 256 folotti: a szegelyben a $d021 latszik
+         sta $d011
+         ldy #WAIT1
+ -       dey
+@@ -416,6 +462,9 @@ bgcol   lda #0                  ; a szegelyben a hatterszin a ho folytatasa
+         !if PAD1 >= 1 { nop }
+         !if PAD1 >= 2 { nop }
+         stx $d011
++        !if NTSC {              ; 263 lines: this row is the last one, the next is row 0
++        jsr row0_setup
++        } else {
+         clc                     ; az utolso (12.) sor mutatoi es helye
+         lda #PTR0+84
+         !for .i, 0, 6 {
+@@ -428,6 +477,7 @@ bgcol   lda #0                  ; a szegelyben a hatterszin a ho folytatasa
+         sta SCR_A+$83ff
+         lda #<(ROW0+252)
+         jsr set_y
++        }
+         lda #0
+         sta bark
+         lda bar_line            ; a szinatmenet savjait kulon megszakitasok valtjak
+@@ -495,7 +545,12 @@ irq_bar inc $01
+ +
+         lda #D018_A
+         sta $d018
++        !if NTSC {
++        lda #0
++        sta rowk
++        } else {
+         jsr row0_setup
++        }
+         lda #ROW0
+         sta $d012
+         lda #<irq_row
+@@ -504,16 +559,27 @@ irq_bar inc $01
+         sta irqjmp+2
+         lda #1
+         sta $d019
++        !if NTSC {              ; 50 pictures in 60 frames
++        dec hatod
++        bne +
++        lda #6
++        sta hatod
++        jmp .hat
+++
++        } else {
+         lda vegm
+         bne +
+         jsr music_play
+-+       lda $dd04
+++
++        }
++        lda $dd04
+         sta rndb
+         inc ready
+         lda vegm
+         beq +
+         jsr beagy
+ +
++.hat
+         pla
+         tay
+         pla
+@@ -561,6 +627,11 @@ irq_bar inc $01
+         ora (p),y
+         sta (p),y
+ }
++; NTSC: the first 22 lines are always outside the visible picture, no need to draw there
++!macro fent .ki {
++        cpy #22
++        bcc .ki
++}
+ far_new jsr rnd_x
+         sta f_x,x
+         tay
+@@ -634,12 +705,13 @@ near_new
+         lda #0
+ .je     jsr $ffff
+ .dl     ldy f_y,x
++        !if NTSC { +fent .fk }
+         lda sway_far,y
+         clc
+         adc f_x,x
+         sta tmp
+         +plot 0, mask1, .er, .o
+-        inx
++.fk     inx
+         inx
+         inx
+ .cmp    cpx #0
+@@ -656,12 +728,13 @@ near_new
+         bcc +
+         jsr mid_new
+ +       ldy m_y,x
++        !if NTSC { +fent .mk }
+         lda sway_mid,y
+         clc
+         adc m_x,x
+         sta tmp
+         +plot2 0, mask1, .er, .o, m_y
+-        txa
++.mk     txa
+         sec
+         sbc #6
+         tax
+@@ -676,6 +749,11 @@ near_new
+         clc
+         adc n_spd,x
+         sta n_y,x
++        !if NTSC {              ; the last row ends with picture line 251
++        cmp #252
++        bcc .low
++        jsr near_new
++        } else {
+         bcc +
+         inc n_yh,x
+ +       lda n_yh,x
+@@ -684,12 +762,15 @@ near_new
+         cmp #15                 ; 271. sor: a kep alja
+         bcc .high
+         jsr near_new
++        }
+ .low    ldy n_y,x
++        !if NTSC { +fent .nn }
+         lda sway_near,y
+         clc
+         adc n_x,x
+         sta tmp
+         +plot2 0, mask2, .er, .o, n_y
++        !if NTSC = 0 {
+         jmp .nn
+ .high   ldy n_y,x
+         lda sway_near,y
+@@ -697,6 +778,7 @@ near_new
+         adc n_x,x
+         sta tmp
+         +plot2 256, mask2, .er, .o, n_y
++        }
+ .nn     txa
+         sec
+         sbc #6
+@@ -738,6 +820,7 @@ suritt  ldy #3
+ n_tol   !byte 0
+ m_tol   !byte 0
+ kapuk   !byte 16
++!if NTSC { hatod !byte 6 }
+ 
+ !source "src/tricks.asm"
+ !zone music
+diff --git a/karacsony/falu/src/tricks.asm b/karacsony/falu/src/tricks.asm
+index f0b7e7a..37fb9c0 100644
+--- a/karacsony/falu/src/tricks.asm
++++ b/karacsony/falu/src/tricks.asm
+@@ -183,6 +183,18 @@ lights  lda frame
+         lda #1
+         sta l_per,x
+ .draw   lda #BUDGET
++        !if NTSC {
++        ldx ready               ; late already: the colors wait
++        bne .rk
++        ldx hatod
++        cpx #1
++        beq +
++        ldx rowk
++        cpx #9
++        bcs .kev
++        bcc +
++.rk     rts
++        } else {
+         ldx rowk
+         cpx #5
+         bcc .rk                 ; mar a kovetkezo kepnel tart a sugar
+@@ -191,6 +203,7 @@ lights  lda frame
+         cpx #9
+         bcc .kev
+ .rk     rts                     ; nagyon keson: a szinek ma varnak, az l_dirty megorzi oket
++        }
+ +       ldx shpos               ; ha a setalo is mozog, kevesebb jut
+         bmi ++
+ .kev    lda #BUDGET-8
+@@ -236,11 +249,27 @@ lights  lda frame
+         cpx cend
+         bcc .cl
+         ldx lidx
++        !if NTSC {
++        lda ready
++        bne .rk
++        lda hatod               ; before the sixth frame, which has no new picture, there is time
++        cmp #1
++        beq .dn
++        lda rowk
++        cmp #10
++        bcs .rk
++        ldy hatod
++        cpy #6
++        bne .dn
++        cmp #5
++        bcs .rk
++        } else {
+         lda rowk                ; sok feny mozog egyszerre: a tobbi a kovetkezo kockan jon
+         cmp #10
+         bcs .rk
+         cmp #5
+         bcc .rk
++        }
+ .dn     dec lleft
+         bne .dl
+         stx lidx
+@@ -335,7 +364,15 @@ egyjob  lda ready               ; mar a kovetkezo kocka megy: ma nem fer bele
+         bne .aret
+         lda rowk
+         cmp joblim
++        !if NTSC {
++        bcc +
++        lda hatod
++        cmp #1
++        bne .aret
+++
++        } else {
+         bcs .aret
++        }
+         ldy #NJOB               ; korbe haladva az elso esedekes
+ .find   ldx jobi
+         inx
+@@ -351,7 +388,26 @@ egyjob  lda ready               ; mar a kovetkezo kocka megy: ma nem fer bele
+ .aret   lda #1                  ; nincs tobb dolog, vagy keso van
+         sta jobdb
+         rts
+-.due    lda j_per,x
++.due    !if NTSC {              ; a rising smoke or a half visible figure takes 130 lines: only next to the sixth frame, which has no new picture
++        lda hatod
++        cmp #1
++        beq ++
++        cmp #6
++        bne +
++        lda rowk
++        cmp #9
++        bcc ++
+++       cpx #NSMK
++        bcs +
++        lda s_fr,x
++        bne .nf
++        beq ++
+++       lda al_lvl,x
++        cmp #8
++        bcc .nf
++++
++        }
++        lda j_per,x
+         sta j_tm,x
+         inc j_cur,x
+         lda j_cur,x
+diff --git a/karacsony/falu/src/veg.asm b/karacsony/falu/src/veg.asm
+index 08105ee..95c7e61 100644
+--- a/karacsony/falu/src/veg.asm
++++ b/karacsony/falu/src/veg.asm
+@@ -9,7 +9,8 @@ hangero !byte HANG0           ; az atvezeto szele idaig halkul, innen erosodik a
+ fokozat !byte 0
+ hanyad  !byte 0                 ; hol tartunk a 250 cellas negyedekben
+ savk    !byte 0                 ; az also szegely szinatmenete meddig er le: 0..5
+-savt    !byte 6
++savt    !byte SAVT
++!if NTSC { SAVOK = 2 : SAVT = 15 } else { SAVOK = 5 : SAVT = 6 }      ; shades of the lower border
+ FOKOK   = 4                     ; ennyi lepes alatt minden szin fekete
+ 
+ ; az also szegely savjai fentrol lefele szinezodnek ki, a vegen visszafele tunnek el
+@@ -24,7 +25,7 @@ szegely lda vegs
+         lda #1                  ; a dalnak vege: a fociklus a zarokepet kezdi tolteni
+         sta vegm
+ +       lda savk
+-        cmp #5
++        cmp #SAVOK
+         beq .r
+         dec savt
+         bne .r
+@@ -35,9 +36,9 @@ szegely lda vegs
+         dec savt
+         bne .r
+         dec savk
+-.ki     lda #6
++.ki     lda #SAVT
+         sta savt
+-        ldx #5                  ; 0. a kep alatti sav, utana a bar_col-ok
++        ldx #SAVOK                  ; 0. a kep alatti sav, utana a bar_col-ok
+ .s      lda #0
+         cpx savk
+         bcs .be
+diff --git a/karacsony/falu/tools/music.py b/karacsony/falu/tools/music.py
+index a64915e..ad9e1e6 100644
+--- a/karacsony/falu/tools/music.py
++++ b/karacsony/falu/tools/music.py
+@@ -6,7 +6,8 @@ Uj benne: szeptimakkordok, dob es basszus egy szolamon, a dallam visszhangja az
+ akkordok kozti resben, uteshez kotott szuro, szalagszeru hangmagassag-lebeges.
+ Kimenet: build/music_data.asm
+ """
+-import json, math
++import json, math, os
++CLOCK = 1022727 if os.environ.get("NTSC") == "1" else 985248
+ EIGHTH = 12
+ NOTE = {n: i for i, n in enumerate('C C# D D# E F F# G G# A A# B'.split())}
+ def n(s): return NOTE[s[:-1].replace('Bb', 'A#')] + 12 * int(s[-1])
+@@ -84,7 +85,7 @@ for b in range(total[0] // 36):
+     else:        cut.append(max(16, 90 - 10 * (b - 88))); mask.append(7)
+ def asm(name, d): return name + ':\n' + ''.join('    !byte ' + ','.join(map(str, d[i:i + 24])) + '\n' for i in range(0, len(d), 24))
+ with open('build/music_data.asm', 'w') as f:
+-    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / 985248)) for i in range(96)]
++    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / CLOCK)) for i in range(96)]
+     f.write(asm('freq_lo', [x & 255 for x in fr]) + asm('freq_hi', [x >> 8 for x in fr]))
+     wv, wn, st = [], [], []
+     for i in INST.values():
+diff --git a/karacsony/falu/tools/tables.py b/karacsony/falu/tools/tables.py
+index 580d8e6..538025c 100644
+--- a/karacsony/falu/tools/tables.py
++++ b/karacsony/falu/tools/tables.py
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env python3
+ """Szamitott tablazatok a hohoz, a sorvaltasokhoz, a kameramozgashoz es az also kepszelhez."""
+-import math, re
++import math, os, re
++NTSC = os.environ.get("NTSC") == "1"
+ def asm(name, data):
+     data = [int(v) & 255 for v in data]
+     return name + ':\n' + ''.join('    !byte ' + ','.join(map(str, data[i:i + 24])) + '\n' for i in range(0, len(data), 24))
+@@ -21,8 +22,9 @@ o += asm('row_smoke', [k + 1 >= 3 for k in range(12)])
+ o += asm('row_nexty', [ROW0 + 21 * (k + 1) for k in range(12)])
+ # also szegely: szinek savjai (sor - 256, A szin, B szin); a 267. sornal valt a sprite-sor is
+ BAR = [(1, 12, 12), (5, 12, 12), (11, 12, 12), (17, 11, 11), (26, 0, 0), (33, 0, 0)]
++if NTSC: BAR = [(1, 11, 11), (5, 0, 0)]      # lines of the next frame: the last snow row ends on line 4
+ o += asm('bar_line', [b[0] for b in BAR] + [0]) + asm('bar_col', [b[1] for b in BAR] + [b[2] for b in BAR])
+-o += asm('bar_d018', [0x90 if b[0] < 11 else 0x80 for b in BAR]) + f'NBAR = {len(BAR)}\n'
++o += asm('bar_d018', [0x90 if b[0] < (5 if NTSC else 11) else 0x80 for b in BAR]) + f'NBAR = {len(BAR)}\n'
+ o += asm('second', [3 if y % 21 < 20 else 0 for y in range(273)])
+ for n, c in (('f_', 'FSIZE'), ('m_', 'MSIZE'), ('n_', 'NSIZE')):
+     for v in ('x', 'y', 'lim') if n != 'n_' else ('x', 'y', 'yh', 'spd'): o += f'{n}{v}: !fill {c}, 0\n'
+diff --git a/karacsony/hid/hid.asm b/karacsony/hid/hid.asm
+index 596be0e..23afbe6 100644
+--- a/karacsony/hid/hid.asm
++++ b/karacsony/hid/hid.asm
+@@ -251,8 +251,12 @@ framew  lda veg
+ +       jsr run
+         jsr flakes
+         jsr felirat
++        !if NTSC {
++        inc ready
++        } else {
+         lda #1
+         sta ready
++        }
+ .r
+ dust    rts
+ 
+@@ -285,8 +289,11 @@ irq_end2 lda veg
+         lda veg
+         cmp #2
+         beq .csak
+-        lda ready
++        !if NTSC { jsr nt_lep } else { lda ready }
+         beq .kes
++        !if NTSC {
++        +nt_atvesz
++        } else {
+         lda rbuf
+         eor #ROWS
+         sta rbuf
+@@ -296,6 +303,7 @@ irq_end2 lda veg
+         sta yirq+1
+         lda #0
+         sta ready
++        }
+         lda bankke
+         cmp #2
+         bne +
+@@ -322,6 +330,10 @@ irq_end2 lda veg
+         jsr evinit
+         lda veg
+         beq +
++        !if NTSC {
++        lda ready               ; the last frame is still waiting for its turn
++        bne ++
++        }
+         inc veg                 ; 2: innentol nincs tobb kocka
+         lda #0
+         sta $d404
+@@ -339,7 +351,16 @@ irq_end2 lda veg
+         pla
+         sta rbuf
+         jmp ++
+-+       jsr sound
+++       !if NTSC {
++        lda ntt
++        beq +
++        jsr sound
+++       lda ready
++        cmp #VARO
++        bcs .utem
++        } else {
++        jsr sound
++        }
+         lda busy
+         bne .utem
+         inc work
+@@ -392,6 +413,10 @@ fldind  lda emel
+ +       ldx emi
+         lda emtab,x
+         sta fld
++        !if NTSC {
++        ldy ntt                 ; 50 steps a second
++        beq .fk
++        }
+         cmp #51
+         bne .emi
+         dec takk                ; a helyen van: az also takaras 3 kockankent egy sorral lejjebb nyilik
+@@ -404,23 +429,24 @@ fldind  lda emel
+         beq .kesz
+ +       dec emi
+ .emi    inc emi
+-        lda #1
++.fk     lda #1
+         sta kepvan
+         lda #$27                ; amig az elso NMI meg nem jon
+         sta ysc
+         ora #$18
+         sta $d011
+-        lda #<3780              ; 297. sor + 60 -> 45. sor
++        !if NTSC { SOR45 = (45-KEPVEG-1)*65 : OTSOR = 5*65-1 } else { SOR45 = 3780 : OTSOR = 314 }
++        lda #<SOR45              ; 297. sor + 60 -> 45. sor
+         sta $dd04
+-        lda #>3780
++        lda #>SOR45
+         sta $dd05
+         lda #$81
+         sta $dd0d
+         lda #$11
+         sta $dd0e
+-        lda #<314
++        lda #<OTSOR
+         sta $dd04
+-        lda #>314
++        lda #>OTSOR
+         sta $dd05
+         rts
+ .kesz   inc emel
+@@ -476,11 +502,19 @@ nmi_fld pha
+         ror
+         ror
+         and #$c0
++        !if NTSC {              ; 64X + X
++        clc
++.n      adc #0
++        sta $dd04
++.h      lda #0
++        adc #0
++        } else {
+         sec
+ .n      sbc #0
+         sta $dd04
+ .h      lda #0
+         sbc #0
++        }
+         sta $dd05
+         lda #<nmi_tak
+         sta $fffa
+@@ -523,8 +557,10 @@ nmi     rti
+ 
+ ; --- a falu pelyhei onnan indulnak, ahol a mieink epp jarnak ------------------------------------
+ ; meret szerint: nagy -> kozeli, kicsi -> tavoli (ha a hazteto folott van), a tobbi kozepso
+-vetes   lda rbuf                ; a mar kesz, de meg nem lathato puffer
++vetes   !if NTSC { lda wbuf } else {
++        lda rbuf                ; a mar kesz, de meg nem lathato puffer
+         eor #ROWS
++        }
+         sta srbuf
+         sta srb
+         lda #0
+@@ -659,7 +695,11 @@ ultet   cpy #2
+         adc #3
+         sta fg_end,y
+ .r2     rts
+-.koz    ldx nn
++.koz    !if NTSC {
++        lda pyh
++        bne .r2
++        }
++        ldx nn
+         cpx #NNEAR
+         bcs .r2
+         inc nn
+@@ -737,5 +777,6 @@ ritk    !byte 1,1,1,1,0,1,1,1,0,1, 3,2,3,2,2,3,2,3,1,3   ; ugyanez az emelkedes
+         !src "../kozos/pehely.asm"
+         !src "../kozos/irq.asm"
+         !src "../kozos/hang.asm"
++        !if NTSC { +nt_kovetkezo }
+         !src "build/hidtab.asm"
+         !if * > $c000 { !error "atvezeto: ", * }
+diff --git a/karacsony/hid/tablak.py b/karacsony/hid/tablak.py
+index be50601..134f5dd 100644
+--- a/karacsony/hid/tablak.py
++++ b/karacsony/hid/tablak.py
+@@ -10,7 +10,7 @@ N = 250                                     # 247 -> 51. sor, lassan indul es la
+ y = [round(247 - 196 * (.5 - .5 * math.cos(math.pi * i / N))) for i in range(N)] + [51]
+ o += 'emtab\n        !byte ' + ','.join(map(str, y)) + '\n'
+ open('build/hidtab.asm', 'w').write(o)
+-open('build/hidtab_const.asm', 'w').write(''.join(l + '\n' for l in t.split('\n') if re.match(r'(PITCH|ROWS|YTOP|WRAP) =', l)))
++open('build/hidtab_const.asm', 'w').write(''.join(l + '\n' for l in t.split('\n') if re.match(r'(PITCH|ROWS|RING|YTOP|WRAP) =', l)))
+ def lab(f): return {m[1]: int(m[2], 16) for m in re.finditer(r'^\s*(\S+)\s*=\s*\$([0-9a-f]+)', open(f).read(), re.M)}
+ f, n = lab('../falu/build/labels.txt'), lab('../nyito/build/labels.txt')
+ c = ''.join(f'{k} = {f[k]}\n' for k in 'MAPS SCR_A SCR_B SNOW NFAR NMID NNEAR FGRP f_x f_y f_lim m_x m_y m_lim n_x n_y n_yh n_spd n_tol m_tol fg_end sway_far sway_mid sway_near skyline FALU_be0 FALU_be1 FALU_be2 FALU_be3'.split())
+diff --git a/karacsony/keret/keret.asm b/karacsony/keret/keret.asm
+index d7f5982..8b0b91e 100644
+--- a/karacsony/keret/keret.asm
++++ b/karacsony/keret/keret.asm
+@@ -2,6 +2,7 @@
+ ; $c000 szinek  $c400 program es tablak  $e000 bitmap.  A betolto lakoresze $0200-n van ($02-$0c nulla lap).
+ ; Belepes: jmp keret,  A = 0: kek kep felirattal,  A = 1: fekete kep felirat nelkul (ujrakezdeskor)
+         !cpu 6510
++        !src "build/gep.asm"
+         !src "build/lakoA.inc"
+ N       = 12
+ BM      = $e000
+@@ -419,6 +420,13 @@ r_kep   inc r_t
+         bne -
+         ldx #$c0                ; a 6. es 7. mindig 255 folott; az 5. (240+ringas) sosem
+         stx $d010
++        !if NTSC {              ; flakes drawn by the CPU rest every sixth frame: PAL speed, and the loader gets its time back
++        dec nt6
++        bpl +
++        lda #5
++        sta nt6
++        bne .kv
+++       }
+         lda fut
+         cmp #1
+         bne .kv
+@@ -434,6 +442,9 @@ r_kep   inc r_t
+         tay
+         dec fogl
+ .kv     jmp r_ki
++        !if NTSC {
++nt6     !byte 5
++        }
+         !if * > $c800 { !error "toltokep 1: ", * }
+         !fill $c800-*, 0
+ !pseudopc $ff40 {
+diff --git a/karacsony/kozos/hang.asm b/karacsony/kozos/hang.asm
+index e6abad4..6fe6d40 100644
+--- a/karacsony/kozos/hang.asm
++++ b/karacsony/kozos/hang.asm
+@@ -164,7 +164,12 @@ sound   lda orb
+         sta $d408
+         rts
+ ; F5 A5 Bb5 C6 D6
++!if NTSC {                      ; the SID runs 3.8 % faster
++bfl     !byte <11461, <14441, <15299, <17173, <19276
++bfh     !byte >11461, >14441, >15299, >17173, >19276
++} else {
+ bfl     !byte <11897, <14990, <15881, <17826, <20009
+ bfh     !byte >11897, >14990, >15881, >17826, >20009
++}
+ bdur    !byte 0,15,31,47
+ bseq    !byte $01,$02,$01,$12,$21,$32,$41,$33,$01,$02,$01,$12,$21,$32,$41,$33,$ff   ; In dulci jubilo, 14. szazad
+diff --git a/karacsony/kozos/hull.asm b/karacsony/kozos/hull.asm
+index bb48f26..3431ad8 100644
+--- a/karacsony/kozos/hull.asm
++++ b/karacsony/kozos/hull.asm
+@@ -254,7 +254,7 @@ swfr    !byte 0,37,11,50,23,5,44,30,20,57,33,8,48,28,2,61
+ ; Egy sort leptunk lefele. Az uj, felso sorban a hoeses elejen egyre tobb, a vegen egyre kevesebb pehely van.
+ wrap    dey
+         bpl +
+-        ldy #ROWS-1
++        ldy #RING-1
+ +       lda ent,x
+         cmp #40
+         bcs +
+@@ -277,7 +277,7 @@ wrap    dey
+         beq +
+         tya
+         clc
+-        adc #ROWS
++        adc #RING
+         tay
+ +       lda ritk,y
+         ldy tmp
+diff --git a/karacsony/kozos/irq.asm b/karacsony/kozos/irq.asm
+index a731286..bb1fdbb 100644
+--- a/karacsony/kozos/irq.asm
++++ b/karacsony/kozos/irq.asm
+@@ -70,6 +70,11 @@ pp1     !for s, 4, 7 {
+ .s      lda evl+.g
+         cmp blim
+         bcs .b
++        !if NTSC {              ; past the last row; with YTOP = 24 this is 228..254, always below blim = 255
++        cmp #YTOP+18-30+(ROWS-1)*PITCH
++        bcc +
++        jmp evend
+++       }
+         sec
+         sbc $d012
+         clc
+@@ -140,9 +145,15 @@ irq_b   +enter
+         bne +
+         jmp sch0
+ +       jmp sch1
+-evend   lda #<296
++evend   !if NTSC {
++        lda #KEPVEG             ; line 12 of the next frame, below the visible picture
++        sta $d012
++        +d11 $13
++        } else {
++        lda #<296
+         sta $d012
+         +d11 $93
++        }
+         +vec irq_end
+ out     !if HID = 0 { lsr $d019 }
+         lda work                ; toltes kozben a kocka munkajat a megszakitas vegzi el
+@@ -198,7 +209,7 @@ evinit  ldx #1
+         ldx rbuf
+         jsr putg0
+         jsr putg1
+-        lda #(ROWS-1)*2
++        lda #(ROWS-1)*2+NTSC    ; NTSC: never reaches 0, the scheduler ends the frame
+         sta evn
+         ldy #0
+         lda evl+1
+@@ -208,3 +219,28 @@ evinit  ldx #1
+ +       sty evg
+         rts
+ 
++!if NTSC {
++; 50 snow frames a second on a 60 Hz picture. Five frames of six bring one credit; a finished snow frame needs one to be
++; shown, so a late one can be caught up in the sixth. ntt: 1 in those five frames (sound, rise of the village).
++; Returns Z=0 if a new snow frame can be shown now.
++nt_lep  ldx #1
++        dec ntsz
++        bpl +
++        lda #5
++        sta ntsz
++        dex
+++       stx ntt
++        txa
++        clc
++        adc ntkr
++        cmp #4
++        bcs +
++        sta ntkr
+++       lda ready
++        beq +
++        lda ntkr
++        beq +
++        dec ntkr
++        lda ready
+++       rts
++}
+diff --git a/karacsony/kozos/pehely.asm b/karacsony/kozos/pehely.asm
+index 8b427e3..b6724d0 100644
+--- a/karacsony/kozos/pehely.asm
++++ b/karacsony/kozos/pehely.asm
+@@ -45,6 +45,25 @@
+         dex
+         cpx lim
+ }
++!if NTSC {
++flakes  lda wbuf
++        jsr nt_kov
++        sta wbuf
++        clc
++        adc #ROWS-1
++        sta ptop
++        ldx wbuf
++        lda ph+1
++        sta ntq,x
++        !if HID { sta ynew }
++        lda ph+3
++        sta ntq+1,x
++        !if HID { sta ynew+1 }
++        lda rate
++        sta ntq+2,x
++        dex
++        stx lim
++} else {
+ flakes  lda rbuf
+         eor #ROWS
+         sta wbuf
+@@ -63,8 +82,14 @@ flakes  lda rbuf
+         bne +
+         inx
+ +       stx rate2
++}
++        !if NTSC {              ; the tables repeat after 10 rows, the buffers follow each other after 9
++        ldx ptop
++        lda #ROWS-1
++        } else {
+         lda ptop
+         tax
++        }
+         clc
+         adc roff
+         tay
+@@ -77,8 +102,13 @@ flakes  lda rbuf
+ .n1     +near 1
+         beq .f
+         jmp .n0
+-.f      lda ptop
++.f      !if NTSC {              ; the tables repeat after 10 rows, the buffers follow each other after 9
++        ldx ptop
++        lda #ROWS-1
++        } else {
++        lda ptop
+         tax
++        }
+         clc
+         adc roff+1
+         tay
+diff --git a/karacsony/kozos/zp.asm b/karacsony/kozos/zp.asm
+index 267033f..cba956a 100644
+--- a/karacsony/kozos/zp.asm
++++ b/karacsony/kozos/zp.asm
+@@ -1,3 +1,34 @@
++        !src "../build/gep.asm"
++!if NTSC {
++KEPVEG  = 12            ; the raster line where the next frame is set up
++ntsz    = $be
++ntkr    = $bf
++ntt     = $ce
++; three snow buffers of 9 rows instead of two of 10, so that the program can work one frame ahead. ready: finished frames.
++VARO    = 2             ; at most this many wait to be shown
++ntq     = $011b         ; +buffer (0, 9, 18): Y of the two groups, rate; the free room behind bmsb
++!macro nt_kovetkezo {           ; A: buffer -> the next one
++nt_kov  clc
++        adc #ROWS
++        cmp #3*ROWS
++        bcc +
++        lda #0
+++       rts
++}
++!macro nt_atvesz {              ; the next finished frame goes on the screen
++        lda rbuf
++        jsr nt_kov
++        sta rbuf
++        tax
++        lda ntq,x
++        sta yirq
++        lda ntq+1,x
++        sta yirq+1
++        lda ntq+2,x
++        sta astill
++        dec ready
++}
++}
+ BLANK   = 64+63
+ WIN     = 250           ; az ablak bal felso cellaja: 6. sor, 10. oszlop
+ ; nulla lap
+diff --git a/karacsony/nyito/src/atvet.asm b/karacsony/nyito/src/atvet.asm
+index f0f1d5e..580efe9 100644
+--- a/karacsony/nyito/src/atvet.asm
++++ b/karacsony/nyito/src/atvet.asm
+@@ -4,7 +4,7 @@ atvet2
+         beq -
+         sei
+         jsr vicbe
+-        lda #<283               ; az elso kocka elokeszitese hosszabb: korabban kezdjuk (kulonben egy kep pelyhek nelkul marad)
++        !if NTSC { lda #4 } else { lda #<283 }               ; az elso kocka elokeszitese hosszabb: korabban kezdjuk (kulonben egy kep pelyhek nelkul marad)
+         sta $d012
+         lda #2
+         sta $dd00
+diff --git a/karacsony/nyito/src/irq_vege.asm b/karacsony/nyito/src/irq_vege.asm
+index 0358898..9520fb3 100644
+--- a/karacsony/nyito/src/irq_vege.asm
++++ b/karacsony/nyito/src/irq_vege.asm
+@@ -26,7 +26,7 @@ irq_a   +enter
+         +vec irq_ab
+         jmp out
+ irq_ab  +enter
+-        lda #$93
++        lda #$93-$80*NTSC       ; the last row: line 263 on PAL, 253 on NTSC
+         sta $d011
+         lda evy
+         sec
+@@ -42,10 +42,13 @@ irq_end +enter
+ +
+         lda #$1b
+         sta $d011
+-        lda ready
++        !if NTSC { jsr nt_lep } else { lda ready }
+         bne +
+         jmp .late2
+-+        lda rbuf
+++       !if NTSC {
++        +nt_atvesz
++        } else {
++        lda rbuf
+         eor #ROWS
+         sta rbuf
+         lda ynew
+@@ -56,6 +59,7 @@ irq_end +enter
+         sta astill
+         lda #0
+         sta ready
++        }
+         lda flipreq
+         beq +++
+         lda #0
+@@ -88,21 +92,32 @@ irq_end +enter
+         jsr evinit
+         jsr blast
+         jmp .snd
+-.late2  inc lag
++.late2  !if NTSC = 0 {
++        inc lag
+         bne +++
+         inc lag+1
++        }
+ +++     jsr evinit
+-.snd    jsr sound
+-        lda nest
++.snd    !if NTSC {
++        lda ntt
++        beq +
++        }
++        jsr sound
+++       lda nest
+         beq +
++        !if NTSC {
++        lda ready
++        cmp #VARO
++        bcs +
++        }
+         lda busy
+         bne +
+         inc work
+ +
+         lda #218
+         sta blim
+-        lda astill
+-        beq +
++        lda astill              ; NTSC: the rate itself
++        !if NTSC { bne + } else { beq + }
+         lda #ROWS-1
+         sta evn
+         lda evl
+diff --git a/karacsony/nyito/src/main.asm b/karacsony/nyito/src/main.asm
+index d694310..f18edc4 100644
+--- a/karacsony/nyito/src/main.asm
++++ b/karacsony/nyito/src/main.asm
+@@ -23,7 +23,12 @@ nextl   !word 0
+ 
+ ; --- fociklus: egy menet = egy kepkocka --------------------------------------------------
+ main    lda ready
++        !if NTSC {
++        cmp #VARO
++        bcs main
++        } else {
+         bne main
++        }
+         jsr framew
+         lda nest
+         beq main
+@@ -55,8 +60,12 @@ framew  jsr timeline
+         lda vegbe
+         beq +
+         jsr tunik
+-+       lda #1
+++       !if NTSC {
++        inc ready
++        } else {
++        lda #1
+         sta ready
++        }
+         rts
+ ; a hotakaro es a posztamens racsos szorassal tunik el: 16 lepes, a behavazott embléma marad
+ tunik   lda #9
+@@ -872,9 +881,9 @@ colors  ; szinek: kek, a sorok piros szakasza kulon
+ sethi   !byte $60,$68,$70,$78,$48
+ setd018 !byte $08,$0a,$0c,$0e,$02
+ 
+-        !src "../kozos/irq.asm"
+         !src "../betolto/nyers.asm"
+-        +nyers $c0
++        !src "../kozos/irq.asm"
++        !if NTSC = 0 { +nyers $c0 }
+ ; --- a kezdeti beallitas vege; a kepernyot meg a toltokep tartja, a sajat keszlet uresen indul ---------------
+ setup3
+         ldx #192                ; a hotakaro
+@@ -921,36 +930,28 @@ setup3
+         dex
+         bpl -
+         jsr framew              ; az elso kocka pelyhei
++        !if NTSC { inc ntkr }   ; so that it is shown at once
+         jmp atvet2
+ ; atvetelkor: a 10. sor az also keretben van, amely a toltokepnel zarva volt: ott meg ne jelenjen meg semmi
+ at_ures ldx #180
+ -       lda #BL
+-        sta x00+30+9,x
+-        sta x00+30+9+240,x
++        sta x00+30+ROWS-1,x
++        sta x00+30+ROWS-1+240,x
+         txa
+         sbx #60                 ; X = X-60
+         bcs -
+         ldx #224
+ -       lda #BL
+-        sta bp+ROWS+9,x
++        sta bp+ROWS+ROWS-1,x
+         txa
+         sbx #32
+         bcs -
+         rts
+-vicbe   ldx #$2e
+--       lda vicr,x
+-        cmp #$ee
+-        beq +
+-        sta $d000,x
+-+       dex
+-        bpl -
+-        rts
+-; a VIC regiszterei; $ee: nem nyulunk hozza
+-vicr    !fill 16, 0
+-        !byte 0, $93, <296, $ee, $ee, $ff, $18, 0, $02, 1, 1, $f0, 0, 0, $ee, $ee
+-        !byte 0, 0, 11, 15, $ee, 0, 0, 1,1,1,15,15,12,15,12
+-
++!if NTSC = 0 {
++        !src "src/vicbe.asm"
++}
+         !src "../kozos/hang.asm"
++        !if NTSC { +nyers $c0 }         ; its loop has to stay within one page
+         !src "build/tables.asm"
+         !src "build/morph.asm"
+ red     !bin "build/red.bin"
+@@ -976,6 +977,8 @@ lowend
+ !pseudopc $0700 {
+ m_bury  !bin "build/m_bury.bin"
+ frow    !fill 40, 0
++        !if NTSC { +nt_kovetkezo }
++        !if * > $0800 { !error "bury: ", * }
+ }
+         !if * > $4800 { !error "talaj" }
+         * = $4900
+diff --git a/karacsony/nyito/src/motor.asm b/karacsony/nyito/src/motor.asm
+index e08dba2..ff87674 100644
+--- a/karacsony/nyito/src/motor.asm
++++ b/karacsony/nyito/src/motor.asm
+@@ -44,7 +44,7 @@ at_aljb inc m1_t
+         beq +
+         lda m1_l
+         cmp #8
+-        bcs .k1
++        !if NTSC = 0 { bcs .k1 }
+         bcc .k4                         ; 251-263: rogton, mert mire beallitanank, elmulna
+ +       lda m1_l
+         cmp #251
+@@ -73,7 +73,7 @@ at_aljb inc m1_t
+         adc #0
+         cmp #1
+         bcc +
+-        cpx #40
++        !if NTSC { cpx #5 } else { cpx #40 }     ; the last line is 262
+         bcc +
+         lda m1_fel                      ; leert: ettol fogva egyszinu
+         sta m1_al
+@@ -98,9 +98,15 @@ at_ki   pla
+         tax
+         pla
+ at_rti  rti
+-at_k300 lda #<300
++at_k300 !if NTSC {
++        lda #13                 ; first blanked line; after the rows are computed (line 5), before the first event (the curtain rests at 16)
++        sta $d012
++        lda #$3b
++        } else {
++        lda #<300
+         sta $d012
+         lda #$bb
++        }
+         sta $d011
+         rts
+ at_ka   pha                             ; fuggony az also keretben
+@@ -224,7 +230,7 @@ m2_kocka
+         pha
+         dec m1_ro,x
+         bpl +
+-        lda #9
++        lda #RING-1
+         sta m1_ro,x
+ +       ldy m1_n,x
+         bne +
+@@ -232,15 +238,15 @@ m2_kocka
+         clc
+         adc g10,x
+         bcs +
+-        cmp #17+28
++        cmp #YTOP+28
+         bcc .c
+-+       cpy #10
+++       cpy #ROWS
+         bcs .c
+         inc m1_n,x
+ .c      pla
+ .b      sta m1_phh,x
+         clc
+-        adc #17
++        adc #YTOP
+         sta ny,x
+         lda m1_ro,x
+         sta ii,x
+@@ -249,7 +255,7 @@ m2_kocka
+         dex
+         bpl .a
+         lda m2_ov                       ; a regi ho a nyitoeig gyorsul
+-        cmp #114
++        cmp #AT_V0-257
+         bcs +
+         adc #3
+         sta m2_ov
+@@ -455,4 +461,5 @@ m2_sor  lda ny,x
+         sta $d027+s*2,x
+         }
+         jmp .ki
++        !if NTSC { !src "src/vicbe.asm" }      ; used once, then this place is cleared
+         !if * > $4ff8-16 { !error "atkot motor 2: ", * }
+diff --git a/karacsony/nyito/src/vicbe.asm b/karacsony/nyito/src/vicbe.asm
+new file mode 100644
+index 0000000..bd33540
+--- /dev/null
++++ b/karacsony/nyito/src/vicbe.asm
+@@ -0,0 +1,14 @@
++vicbe   ldx #$2e
++-       lda vicr,x
++        cmp #$ee
++        beq +
++        sta $d000,x
+++       dex
++        bpl -
++        rts
++; a VIC regiszterei; $ee: nem nyulunk hozza
++vicr    !fill 16, 0
++        !if NTSC { !byte 0, $13, KEPVEG } else { !byte 0, $93, <296 }
++        !byte $ee, $ee, $ff, $18, 0, $02, 1, 1, $f0, 0, 0, $ee, $ee
++        !byte 0, 0, 11, 15, $ee, 0, 0, 1,1,1,15,15,12,15,12
++
+diff --git a/karacsony/nyito/tools/tiles.py b/karacsony/nyito/tools/tiles.py
+index aec2efb..97f95f4 100644
+--- a/karacsony/nyito/tools/tiles.py
++++ b/karacsony/nyito/tools/tiles.py
+@@ -1,11 +1,14 @@
+ #!/usr/bin/env python3
+ """Hatter-karakterek, ho-sprite-ok, palyatablak, idovonal."""
+-import numpy as np, math
++import numpy as np, math, os
++NTSC = os.environ.get('NTSC', '0') != '0'
+ # minden kepernyosor egy minta: 0-2 az egbolt 64x24 keppontos csempeje, 3-5 talaj
+ # 3: a hotakaro teteje (16 karakter, 24-39), 4: tomor ho (a 40. karakter)
+ ROWPAT = [0, 1, 2] * 7 + [0, 3, 4, 4]
+ WRAP = 184                                          # a ho 368 keppont szelesen er korbe: a kep es ket oldalt egy-egy sprite
+-PITCH, ROWS, TOP = 27, 10, 17
++PITCH, ROWS, TOP = 27, 10, 17                        # ROWS: rows in the tables (RING in the program)
++LATHATO = ROWS                                      # rows on the screen
++if NTSC: LATHATO, TOP = 9, 24                       # 263 lines: 10 x 27 would not fit in a frame
+ def bytes_(a): b = a.reshape(a.shape[0], -1, 4); return (b[..., 0] << 6 | b[..., 1] << 4 | b[..., 2] << 2 | b[..., 3]).T.astype(np.uint8)   # [oszlop][sor]
+ def sky(ph, blur=0):
+     a = np.zeros((24, 32), int)                         # tavoli pelyhek, egyenletesen szorva
+@@ -64,7 +67,7 @@ if __name__ == '__main__':
+     st = lambda v: [round(v * 256 * s / 15) for s in range(16)]
+     def rate(nm, v): r = st(v); tab(nm + 'l', [x & 255 for x in r]); tab(nm + 'h', [x >> 8 for x in r]); return 4 * sum(r[f] for f in fall[:fz])
+     # a fagyas pillanataban a ket sprite-csoport egy vonalban all (egyetlen megszakitas-lanc eleg), a sodrodas pedig nulla
+-    PF = 12
++    PF = 23 if NTSC else 12                             # NTSC: line 249 has to fall between two rows here too
+     y0 = []
+     for g, v in enumerate([1.45, .85]): d = rate(f'vy{g}', v); y0.append((PF * 256 - d) % (PITCH * 256))
+     rate('vs', .55)
+@@ -86,14 +89,17 @@ if __name__ == '__main__':
+     ev = [(2.4, 'ev_cells'), (3.0, 'ev_app'), (8.7, 'ev_bury'), (25.4, 'ev_load'), (26.6, 'ev_stop'), (27.4, 'ev_van')]
+     tab('ev_l', [at(t) & 255 for t, _ in ev] + [255]); tab('ev_h', [at(t) >> 8 for t, _ in ev] + [255])
+     L += ['evj'] + [f'        !word {e}' for _, e in ev]
+-    L += [f'TLEN = {n}', f'PITCH = {PITCH}', f'ROWS = {ROWS}', f'YTOP = {TOP}', f'WRAP = {WRAP}']
++    L += [f'TLEN = {n}', f'PITCH = {PITCH}', f'ROWS = {LATHATO}', f'RING = {ROWS}', f'YTOP = {TOP}', f'WRAP = {WRAP}']
++    assert all(TOP + PITCH * (LATHATO - 1) + (y >> 8) >= 250 for y in y0), y0     # at_ures: the last row starts in the border
+     f = lambda i: f'frames+{380 * i}' if i < 43 else f'frames2+{380 * (i - 43)}' if i < 49 else 'front'
+     L += ['frlo'] + [f'        !byte <({f(i)})' for i in range(50)] + ['frhi'] + [f'        !byte >({f(i)})' for i in range(50)]
+     c = [(p * 384 + j * 48) for p in range(4) for j in range(8)]
+     L += ['sklo'] + [f'        !byte <(sky+{x})' for x in c] + ['skhi'] + [f'        !byte >(sky+{x})' for x in c]
+     open('build/tables.asm', 'w').write('\n'.join(L) + '\n'); print(n, fz, y0)
+     # atkotes a toltokeptol (src/atkot.asm): visszaszamolva, hogy az AT_N. kockan epp a nyito kezdoallapota jojjon ki
+-    AT_N, V = 455, [round(1.45 * 256), round(.85 * 256)]; A = [f'AT_N = {AT_N}', 'AT_T2 = 180']
++    AT_N, V = 455, [round(1.45 * 256), round(.85 * 256)]; T2 = 180
++    if NTSC: AT_N, T2, V = 546, 216, [round(1.45 * 256 * 5 / 6), round(.85 * 256 * 5 / 6)]      # this part moves in all 60 frames
++    A = [f'AT_N = {AT_N}', f'AT_T2 = {T2}']
+     for g in 0, 1:
+         z = (y0[g] - (AT_N - 1) * V[g]) % (PITCH * 256); A += [f'AT_PH{g} = {z}', f'AT_V{g} = {V[g]}', f'AT_RO{g} = {(z + (AT_N - 1) * V[g]) // (PITCH * 256) % ROWS}']
+     b = lambda v: '        !byte ' + ','.join(map(str, v))
+diff --git a/karacsony/tools/lako_ntsc.py b/karacsony/tools/lako_ntsc.py
+new file mode 100644
+index 0000000..5d8b40c
+--- /dev/null
++++ b/karacsony/tools/lako_ntsc.py
+@@ -0,0 +1,11 @@
++"""lako_ntsc.py PRG LABELS: makes a copy of the resident part of Bitfire ready for NTSC.
++The installer patches the four accesses to $dd00 on an NTSC machine (one cycle more each, because the CPU is 3.8 % faster
++and the drive is not), but only in its own copy. The copies loaded later need the same. Does nothing without NTSC=1."""
++import os, re, sys
++if os.environ.get('NTSC', '0') != '0':
++    p, l = sys.argv[1:]; d = bytearray(open(p, 'rb').read()); a0 = d[0] | d[1] << 8
++    c = {m[1]: int(m[2], 16) - a0 + 2 for m in re.finditer(r'(bitfire_ntsc\w+)\s*=\s*\$([0-9a-f]+)', open(l).read())}
++    for n, old, new in [('ntsc0', b'\x0d\x00\xdd', b'\x1d\xc9\xdc'), ('ntsc1', b'\x0d\x00\xdd', b'\x1d\xc1\xdc'),
++                        ('ntsc2', b'\x2d\x00\xdd', b'\x3d\xc1\xdc'), ('ntsc3', b'\x6d\x00\xdd', b'\x7d\xc9\xdc'), ('ntsc3_op', b'\xa2\x6d', b'\xa2\x7d')]:
++        i = c['bitfire_' + n]; assert d[i:i + len(old)] == old, n; d[i:i + len(new)] = new
++    open(p, 'wb').write(d)
+diff --git a/karacsony/zoom/build.sh b/karacsony/zoom/build.sh
+index 8816118..12c3082 100755
+--- a/karacsony/zoom/build.sh
++++ b/karacsony/zoom/build.sh
+@@ -4,6 +4,6 @@ set -e
+ cd "$(dirname "$0")"; mkdir -p build
+ if [ ! -f build/kesz ] || [ zoom.py -nt build/kesz ]; then rm -f build/z[0-9]*; python3 zoom.py; touch build/kesz; fi
+ python3 tablak.py
+-sed -n 's/^\s*\(sotetebb\|fokozat\|vegs\|vegz\|frame\|irqjmp\|l_lvl\|l_tgt\|l_per\|l_cnt\|j_tm\|J_CAT\|SCORE\)\s*= \(\$[0-9a-f]*\).*/\1 = \2/p' ../falu/build/labels.txt > build/falu.inc
+-sed -n 's/^\s*\(hero\|lfo\)\s*= \(\$[0-9a-f]*\).*/F_\1 = \2/p' ../falu/build/labels.txt >> build/falu.inc
++sed -nE 's/^[[:space:]]*(sotetebb|fokozat|vegs|vegz|frame|irqjmp|l_lvl|l_tgt|l_per|l_cnt|j_tm|J_CAT|SCORE)[[:space:]]*= (\$[0-9a-f]*).*/\1 = \2/p' ../falu/build/labels.txt > build/falu.inc
++sed -nE 's/^[[:space:]]*(hero|lfo)[[:space:]]*= (\$[0-9a-f]*).*/F_\1 = \2/p' ../falu/build/labels.txt >> build/falu.inc
+ python3 helyez.py
+diff --git a/karacsony/zoom/zaro.asm b/karacsony/zoom/zaro.asm
+index 238a232..80bbdb2 100644
+--- a/karacsony/zoom/zaro.asm
++++ b/karacsony/zoom/zaro.asm
+@@ -2,6 +2,7 @@
+ ; A dal utan sotet a falu, csak a ho esik. A macskas ablakban felgyullad a feny, a macska kiugrik, a falu
+ ; feketebe merul, a kamera pedig az ablakon at a szobaba repul. Kozben a fociklus tolti a rakozelites kockait.
+         !cpu 6510
++        !src "../build/gep.asm"
+         !src "../hid/build/lakoB.inc"
+         !src "build/falu.inc"           ; a falu cimkei
+         !src "build/meret.inc"          ; NZ: a rakozelites kockai
+@@ -108,9 +109,11 @@ akkord  lda #$77
+         lda #7                  ; halk: a fa innen erosodik tovabb
+         sta hcel
+         rts
+-szol    !word 2973, $0700       ; F3
++szol    !if NTSC { !word 2864 } else { !word 2973 }
++        !word $0700             ; F3
+         !byte $41, $dc, $6a      ; lassu belepes: 3 es 5 mp
+-        !word 4460, $0500       ; C4
++        !if NTSC { !word 4297 } else { !word 4460 }
++        !word $0500             ; C4
+         !byte $41, $ec, $5a
+ 
+ ; --- fociklus ($01=$35) -----------------------------------------------------------------------------
+@@ -279,6 +282,14 @@ irqz    pha
+         pha
+         lda #1
+         sta $d019
++        !if NTSC {              ; 50 steps in 60 frames
++        dec hatod
++        bne +
++        lda #6
++        sta hatod
++        jmp .k
+++
++        }
+         inc kt
+         inc regi
+         lda kesz
+@@ -416,6 +427,7 @@ irqz    pha
+         pla
+         rti
+ mszb    !byte 0
++!if NTSC { hatod !byte 6 }
+ fazis   !fill 8, 0
+ mod     !fill 8, 0              ; 0 esik, 1 repul, 2 nincs tobbe
+ varj    !byte 1,40,14,66,27,54,6,80
+diff --git a/reklam/src/gorg.asm b/reklam/src/gorg.asm
+index 4525e40..f6b3e4a 100644
+--- a/reklam/src/gorg.asm
++++ b/reklam/src/gorg.asm
+@@ -201,7 +201,19 @@ lepes   lda hl_
+         cmp #2
+         bcs +
+         rts
+-+       lda jel
+++       !if NTSC {
++-       lda $d012               ; start just behind the beam: then the copy, slower than the beam, never meets it
++        cmp #88
++        bcc -
++        cmp #125
++        bcs -
++        lda #$11                ; this wait is not work: the main loop's stopwatch starts again
++        sta $dc0e
++        lda l_                  ; C = 0. Always two steps on, so a late line is made up
++        adc #2
++        } else {
++        lda jel
++        }
+         sta l_
+         lda sub_
+         beq *+5
+diff --git a/reklam/src/reklam.asm b/reklam/src/reklam.asm
+index 95c7d08..855371c 100644
+--- a/reklam/src/reklam.asm
++++ b/reklam/src/reklam.asm
+@@ -103,6 +103,26 @@ pa_az   = $72
+ pa_b    = $74
+ pa_bz   = $74
+         !src "src/zene_nl.asm"
++; NTSC: 263 lines of 65 cycles, 60 frames: the picture is set up in every frame, but only five of six count and move (nt_lep).
++; The music has its own timer: 5 calls in 6 frames, 20 ms apart. One entry for both interrupts, the raster handler is in IVEC.
++!if NTSC {
++IVEC    = $a4
++hatod   = $a6                   ; 5-0; 0: the frame that stands still
++!macro be_irq { }
++} else {
++IVEC    = $fffe
++!macro be_irq {
++        pha
++        txa
++        pha
++        tya
++        pha
++        lda $01
++        pha
++        lda #$35
++        sta $01
++}
++}
+ ; tablak a $0600-$07ff-en
+ V       = $0600
+ hy      = V                     ; 40 oszlop: a ho teteje
+@@ -228,10 +248,17 @@ be      ldx #$ff
+         sta $fffa
+         lda #>rt
+         sta $fffb
+-        lda #<irq0
++        !if NTSC {
++        lda #<nt_irq
+         sta $fffe
+-        lda #>irq0
++        lda #>nt_irq
+         sta $ffff
++        sta hatod               ; (a larger value counts down first)
++        }
++        lda #<irq0
++        sta IVEC
++        lda #>irq0
++        sta IVEC+1
+         lda #251
+         sta $d012
+         lda #1
+@@ -284,30 +311,39 @@ csv_    ldx #7
+         sta ido+1
+         sta jel
+         sta elo
+-        lda #9                  ; az 5. sorban indulo kepbontas mar ne keshessen el a legelso holtvonalrol
++        lda #9+NTSC*9           ; az 5. sorban indulo kepbontas mar ne keshessen el a legelso holtvonalrol
+         sta bh
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
+         lda #251
+         sta $d012
+         lda #1
+         sta $d019
++        !if NTSC {
++        lda #<20513
++        sta $dc06
++        lda #>20513
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        ldx #$ff                ; timer A measures the main loop
++        stx $dc04
++        stx $dc05
++        }
+         cli
+         jmp fo
+ 
+-irq0    pha
+-        txa
+-        pha
+-        tya
+-        pha
+-        lda $01
+-        pha
+-        lda #$35
+-        sta $01
++irq0    +be_irq
+         lda #1
+         sta $d019
++        !if NTSC {
++        jsr nt_lep
++        beq .ny
++        }
+         inc ido
+         bne *+4
+         inc ido+1
+@@ -354,6 +390,9 @@ irq0    pha
+         lsr
+         adc #8
+         sta $d416
++        !if NTSC {
++.ny     jmp irqki
++        } else {
+         pla
+         sta $01
+         pla
+@@ -362,6 +401,7 @@ irq0    pha
+         tax
+         pla
+         rti
++        }
+ .g      !byte 26,40,22,46,31,58,36,24   ; gyorsulas
+ .f      !byte 0,20,40,9,33,50,14,27
+ .cs     !for i, 0, 63 { !byte int(20 + (i > 30) * (i < 58) * 130 * sin((i - 30) * 3.14159 / 28)) }
+@@ -586,28 +626,30 @@ sin4    !for i, 0, 63 { !byte int(31.5 + 31.5 * sin(i * 3.14159265 / 128 ) + .5)
+ 
+ ; ---------- megszakitas: 251. sor
+         !zone irq
+-irqa    pha
+-        txa
+-        pha
+-        tya
+-        pha
+-        lda $01
+-        pha
+-        lda #$35
+-        sta $01
++irqa    +be_irq
++        !if NTSC { jsr nt_lep }
+         lda sprm
+         beq .nincs
+         cmp #2
+         beq .ced
+         bcc +
++        !if NTSC {
++        ldx hatod
++        beq .nincs
++        }
+         jsr $a409               ; 3: a stablista nyolc pelyhe (src/gorg.asm)
+         jmp .nincs
+-+       lda buf                 ; pelyhek: uj tabla, elso ket csoport
+++       !if NTSC {
++        lda hatod               ; standing still: the same table again
++        beq ++
++        }
++        lda buf                 ; pelyhek: uj tabla, elso ket csoport
+         eor #32
+         sta buf
+         tax
+         lda fazis
+         sta fazk
++++      !if NTSC { ldx buf }
+         lda #0
+         sta gr
+         jsr csA
+@@ -627,9 +669,9 @@ irqa    pha
+         adc #30+56-13
+         sta $d012
+         lda #<irqb
+-        sta $fffe
++        sta IVEC
+         lda #>irqb
+-        sta $ffff
++        sta IVEC+1
+         jmp .kov
+ .ced    jsr cedki
+ .nincs  ldx bf                  ; a ho csuszik: a keret is vele
+@@ -658,12 +700,12 @@ irqa    pha
+         bpl .vl
+ .ve     lda #0
+         sta csn
+-        lda #5
++        lda #5+NTSC*9           ; NTSC: until line 12 it is still the lower border
+         sta $d012
+         lda #<irqc
+-        sta $fffe
++        sta IVEC
+         lda #>irqc
+-        sta $ffff
++        sta IVEC+1
+         bne .kov
+ .k0     bne .kov
+         inc bf
+@@ -671,10 +713,16 @@ irqa    pha
+         sta $d020
+ .kov    lda #1
+         sta $d019
++        !if NTSC {
++        lda hatod
++        bne +
++        jmp irqki
+++       }
+         inc ido
+         bne *+4
+         inc ido+1
+         cli
++        !if NTSC = 0 {
+         lda jel                 ; ha a foprogram nem ert ra, szamoljuk
+         cmp elo
+         beq +
+@@ -682,19 +730,54 @@ irqa    pha
+         cmp #255
+         beq +
+         inc kih
++        }
+ +       inc jel
++        !if NTSC = 0 {
+         lda beat
+         cmp #UTESEK
+         bcs +
+         jsr music_play
++        }
+ +       lda sprm
+         cmp #1
+         bne +
+         jsr szam
+ +       jmp irqki
+ rt      rti
++        !if NTSC {
++nt_irq  pha
++        txa
++        pha
++        tya
++        pha
++        lda $01
++        pha
++        lda #$35
++        sta $01
++        lda $d019
++        lsr
++        bcc +
++        jmp (IVEC)
+++       lda $dc0d
++        cli
++        lda beat
++        cmp #UTESEK
++        bcs +
++        jsr music_play
+++       jmp irqki
++nt_lep  dec hatod               ; Z = 1: this frame stands still
++        bpl +
++        lda #5
++        sta hatod
+++       lda hatod
++        rts
++        }
+ .kf     !byte 1,15,12,11
++        !if NTSC {
++.ko     !byte 0,2,4,5,7,8,9,10  ; the picture ends sooner; after line 262 the count starts again 7 lower
++        } else {
+ .ko     !byte 0,6,13,20,27,34,41,48
++        }
+ irqki   pla
+         sta $01
+         pla
+@@ -704,15 +787,7 @@ irqki   pla
+         pla
+         rti
+ ; sprite-csoport a kep kozben
+-irqb    pha
+-        txa
+-        pha
+-        tya
+-        pha
+-        lda $01
+-        pha
+-        lda #$35
+-        sta $01
++irqb    +be_irq
+         lda gr
+         asl
+         asl
+@@ -739,9 +814,9 @@ irqb    pha
+ .veg    lda #251
+         sta $d012
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
+ .ki     lda #1
+         sta $d019
+         jmp irqki
+@@ -749,16 +824,20 @@ gy0     !for i, 0, 7 { !byte 30 + i * 28 }
+ csA     +csop 0
+ csB     +csop 4
+ ; a keret: a ho tetejenel feher, folotte par arnyek
+-irqc    pha
++irqc    !if NTSC = 0 {
++        pha
+         txa
+         pha
++        }
+         lda #1
+         sta $d019
+         ldx csn
+         lda .ks,x
++        !if NTSC = 0 {
+         ldx #6
+ -       dex
+         bne -
++        }
+         sta $d020
+         ldx csn
+         inx
+@@ -772,20 +851,24 @@ irqc    pha
+         bcs .cv
+         sta $d012
+         stx csn
++        !if NTSC { jmp irqki } else {
+         pla
+         tax
+         pla
+         rti
++        }
+ .cv     lda #251
+         sta $d012
+         lda #<irqa
+-        sta $fffe
++        sta IVEC
+         lda #>irqa
+-        sta $ffff
++        sta IVEC+1
++        !if NTSC { jmp irqki } else {
+         pla
+         tax
+         pla
+         rti
++        }
+ .ks     !byte 0,11,12,15,1
+ .kt     !byte 0,0,2,5,10
+ 
+@@ -1039,6 +1122,28 @@ CX      = 252
+ 
+ ; ---------- fociklus
+         !zone fo
++        !if NTSC {
++; On PAL a pass that needs more than a frame leaves out a step or two, and the effects are made for that. So measure the pass
++; (timer A) and count it as the 1, 2 or 3 steps it takes there; a pass that is late here is made up in the sixth frame.
++TH      = 77                    ; a PAL frame / 256
++fo      lda $dc05
++        eor #$ff
++        ldx #0
++        sec
++-       inx
++        sbc #TH
++        bcs -
++        stx dt
++        txa
++        adc elo                 ; C = 0
++        sta elo
++.w      lda #$11                ; starts again until the interrupt with the new step comes
++        sta $dc0e
++        lda jel
++        cmp elo
++        bmi .w
++        lda dt
++        } else {
+ fo      lda jel
+ -       cmp jel
+         beq -
+@@ -1046,13 +1151,16 @@ fo      lda jel
+         sec
+         sbc elo
+         sta dt                  ; eltelt kockak
++        }
+         clc
+         adc fk
+         bcc *+4
+         lda #255
+         sta fk
++        !if NTSC = 0 {
+         lda jel
+         sta elo
++        }
+         ldx beat
+         beq .nu
+         dex
+diff --git a/reklam/src/veg.asm b/reklam/src/veg.asm
+index dd3433a..eea2fda 100644
+--- a/reklam/src/veg.asm
++++ b/reklam/src/veg.asm
+@@ -135,9 +135,14 @@ zar     lda #0
+         dex
+         bpl -
+         lda #<irqz
+-        sta $fffe
++        sta IVEC
+         lda #>irqz
+-        sta $ffff
++        sta IVEC+1
++        !if NTSC {
++        lda #$7f                ; the music has ended
++        sta $dc0d
++        lda $dc0d
++        }
+         lda #20
+         sta $d012
+         lda #0
+@@ -291,17 +296,19 @@ zar     lda #0
+ .pf     !byte 1,1,15,12,12,15,1,1
+ .szl    !byte 104,96,88,72,56,40,24,16,8,8,8
+ .szv
+-.har    !byte 0,$40,0,8,$11,$0a,$0a
+-.sid    !byte 0,60,0,8,$21,$0a,$29, 0,30,0,0,$81,$08,$06, 0,0,0,0,0,0,0, 0,60,$31,$1f
++.har    !byte NTSC*$a8,$40-NTSC*3,0,8,$11,$0a,$0a
++.sid    !byte NTSC*$cd,60-NTSC*3,0,8,$21,$0a,$29, NTSC*$e7,30-NTSC*2,0,0,$81,$08,$06, 0,0,0,0,0,0,0, 0,60,$31,$1f
+ dk      !byte 0,15,9,14,6,11,0,10,9,0,2,0,11,5,6,12
+ ; harom megszakitas kockankent: fekete (ervenytelen mod), ablak, fekete
+-irqz    pha
++irqz    !if NTSC = 0 {
++        pha
+         txa
+         pha
+         lda $01
+         pha
+         lda #$35
+         sta $01
++        }
+         ldx zi
+         beq .z0
+         dex
+@@ -331,6 +338,10 @@ irqz    pha
+ .z0     lda #$7b
+         sta $d011
+         inc zi
++        !if NTSC {
++        jsr nt_lep
++        beq +
++        }
+         inc ido
+         ldx zf
+         cpx #ZN
+@@ -351,7 +362,11 @@ irqz    pha
+         sta $d404
+         lda #$80
+         sta $d40b
+-+       lda zh
+++       !if NTSC {
++        lda hatod
++        beq .zk
++        }
++        lda zh
+         beq .zk
+         inc zh                  ; hullo pehely: fel keppont/kocka, szelesen ringva, lassan forogva
+         bne +
+@@ -380,12 +395,14 @@ irqz    pha
+         sta $d404
+ .zk     lda #1
+         sta $d019
++        !if NTSC { jmp irqki } else {
+         pla
+         sta $01
+         pla
+         tax
+         pla
+         rti
++        }
+         !src "build/zaro.inc"
+ .nk     !byte S_PEHELY+0, S_PEHELY+4, S_PEHELY+8
+ .ring   !for i, 0, 63 { !byte 177 + int(22.5 + 22 * sin(i * 3.14159265 / 32)) - 22 }
+diff --git a/reklam/src/zene.asm b/reklam/src/zene.asm
+index 399435c..d5c8543 100644
+--- a/reklam/src/zene.asm
++++ b/reklam/src/zene.asm
+@@ -165,10 +165,15 @@ music_play
+         inc fhi
+ +
+ .setf   ldy sidx
++        !if NTSC {
++        php
++        sei
++        }
+         lda flo
+         sta $d400,y
+         lda fhi
+         sta $d401,y
++        !if NTSC { plp }
+         lda vpl,x               ; lassan nyilo impulzus
+         ldy vi,x
+         clc
+diff --git a/reklam/tools/lemez.py b/reklam/tools/lemez.py
+index 2cdd4b3..b1a9e50 100644
+--- a/reklam/tools/lemez.py
++++ b/reklam/tools/lemez.py
+@@ -7,9 +7,9 @@ def csomag(ki, a, b, *o):
+ be = lambda f: open('build/' + f, 'rb').read()
+ def cimke(q): return int(re.search(rf'^\s*{q}\s*= \$([0-9a-f]+)', open('build/re.lab').read(), re.M)[1], 16)
+ def fordit(lemez, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\n')
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nNTSC = {int(e("NTSC", 0))}\n')
+     subprocess.run(['acme', '-f', 'cbm', '-l', 'build/re.lab', '-o', 'build/' + ki, 'src/reklam.asm'], check=True); d = be(ki); assert d[:2] == b'\x10\x08'
+-    open('build/re_cim.inc', 'w').write(''.join(f'{q} = {cimke(q)}\n' for q in 'hely kl kh sprm cey fz ut beat p1 p2 t1 fi jel ido VFH'.split()) + f"CSUSZ = {cimke('csusz')}\nLAPSZ = 17\n")
++    open('build/re_cim.inc', 'w').write(''.join(f'{q} = {cimke(q)}\n' for q in 'hely kl kh sprm cey fz ut beat p1 p2 t1 fi jel ido VFH'.split()) + f"NTSC = {int(e('NTSC', 0))}\nCSUSZ = {cimke('csusz')}\nLAPSZ = 17\n")
+     subprocess.run(['acme', '-f', 'cbm', '-o', 'build/vegfo.prg', 'src/vegfo.asm'], check=True); subprocess.run(['acme', '-f', 'cbm', '-o', 'build/gorg.prg', 'src/gorg.asm'], check=True)
+     global r5; vf = be('vegfo.prg')[2:]; go = be('gorg.prg')[2:]; assert len(vf) <= cimke('VFH') and len(vf) <= 0x300 and len(go) <= 0x500; r5 = (vf.ljust(0x300, b'\0') + be('foly.bin')).ljust(0x700, b'\0') + be('cpm.bin') + go.ljust(0x500, b'\0'); print('vegfo', len(vf), 'gorg', len(go))
+     return d[2:]
+diff --git a/reklam/tools/spritok.py b/reklam/tools/spritok.py
+index 6bd6687..ee754bb 100644
+--- a/reklam/tools/spritok.py
++++ b/reklam/tools/spritok.py
+@@ -17,7 +17,7 @@ for R, v in ((3.1, .75), (5.2, .62), (7.4, .72)):
+ uj('S_PONT', (X - 7.5) ** 2 + (Y - 7.5) ** 2 < 10.5)
+ uj('S_CSOMO', ((X - 12) / 11.5) ** 2 + ((Y - 10) / 9.) ** 2 + .16 * np.sin(X * 1.3) + .13 * np.sin(Y * 1.7 + X * .6) < 1)
+ # --- arcedula: 36x42 dupla keppont; 0 ures, 1 kontur/szoveg ($d025), 2 alap (a sprite szine), 3 csillanas ($d026)
+-B = np.unpackbits(np.fromfile('/usr/share/vice/C64/chargen-901225-01.bin', np.uint8)[:2048].reshape(256, 8), axis=1).reshape(256, 8, 8)
++B = np.unpackbits(np.fromfile('/Applications/vice-arm64-gtk3-3.10/VICE.app/Contents/Resources/share/vice/C64/chargen-901225-01.bin', np.uint8)[:2048].reshape(256, 8), axis=1).reshape(256, 8, 8)
+ kod = lambda ch: ord(ch) - 64 if ch.isalpha() else ord(ch)
+ def ir(k, s, y, mag=1, szel=8, szin=1):
+     x = (36 - len(s) * szel) // 2 + (szel == 7)
+diff --git a/reklam/tools/zene.py b/reklam/tools/zene.py
+index d30c9c1..968d763 100644
+--- a/reklam/tools/zene.py
++++ b/reklam/tools/zene.py
+@@ -2,7 +2,7 @@
+ """J. S. Bach: 13. invencio, a-moll (BWV 784), 1-13. utem, breakbeat feldolgozasban. A hangok az eredeti 1982-es demo adataibol kiolvasva (a ket szolam pontosan Bache).
+ Tizenhatod = 6 kocka, nyolcad = 1 "utes" (beat) = 12 kocka, utem = 96 kocka.
+ Szolamok: 1 felso szolam; 2 visszhang, majd akkordfutamok; 3 also szolam es dob egyutt (ezt mutatja a szkop)."""
+-import math
++import math, os
+ S = 6; UTEM = 12
+ NOTE = {n: i for i, n in enumerate('C C# D D# E F F# G G# A A# B'.split())}
+ def n(s): return NOTE[s[:-1]] + 12 * int(s[-1])
+@@ -142,7 +142,7 @@ for b in range(UT - 48 + 1):                                 # a jatekos szamlal
+ def asm(q, d): d = [int(x) & 255 for x in d]; return q + '\n' + ''.join('        !byte ' + ','.join(map(str, d[i:i + 24])) + '\n' for i in range(0, len(d), 24))
+ if __name__ == '__main__':
+   with open('build/zene_adat.asm', 'w') as f:
+-    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / 985248)) for i in range(96)]
++    fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / (1022727 if os.environ.get("NTSC", "0") != "0" else 985248))) for i in range(96)]
+     f.write(asm('freq_lo', [x & 255 for x in fr]) + asm('freq_hi', [x >> 8 for x in fr])); wv, wn, st = [], [], []
+     for i in INST.values():
+         b = len(wv); st.append(b)
+diff --git a/rozsa/src/rozsa.asm b/rozsa/src/rozsa.asm
+index 8cd23ab..840c5c3 100644
+--- a/rozsa/src/rozsa.asm
++++ b/rozsa/src/rozsa.asm
+@@ -66,6 +66,11 @@ os      = $6a
+ vegso   = $6b
+ s3      = $6c
+ utb     = $6d
++!if NTSC {
++IVEC    = $6e                   ; the raster handler of the moment; $fffe points to nt_irq
++hatod   = $70
++ZSEI    = 1
++} else { IVEC = $fffe }
+         !src "src/zene_nl.asm"
+ 
+ * = $0810
+@@ -82,6 +87,10 @@ be      ldx #$ff
+         bpl -
+         jsr atvesz
+         jsr zugas               ; orgonapont a harang utan, amig tolt
++        !if NTSC {
++        lda #6
++        sta hatod
++        }
+         lda #<irq0
+         sta $fffe
+         lda #>irq0
+@@ -116,9 +125,10 @@ be      ldx #$ff
+         lda #RIP
+         sta ri
+         lda #<irq
+-        sta $fffe
++        sta IVEC
+         lda #>irq
+-        sta $ffff
++        sta IVEC+1
++        !if NTSC { jsr nt_ora }
+         lda #2
+         sta $dd00
+         lda #$18                ; kepernyo $4400, bitterkep $6000
+@@ -230,8 +240,16 @@ zugas   ldx #$18
+         dex
+         bpl -
+         rts
++        !if NTSC {
++.z      !byte $af,$05,0,8,$21,$db,$6c, $b8,$05,0,4,$41,$db,$5c, 0,0,0,0,0,0,0, 0,$08,$43,$1f
++        } else {
+ .z      !byte $e6,$05,0,8,$21,$db,$6c, $f0,$05,0,4,$41,$db,$5c, 0,0,0,0,0,0,0, 0,$08,$43,$1f
++        }
+ irq0    pha                     ; betoltes alatt: a pelyhek es az ido
++        !if NTSC {              ; every sixth frame stands still: 50 steps a second
++        jsr nt_6
++        bcs +
++        }
+         txa
+         pha
+         tya
+@@ -566,8 +584,11 @@ fo      lda jel
+         cmp #2
+         bcc +
+         inc kih
+-+       lda #0
+++
++        !if NTSC { dec jel } else {
++        lda #0
+         sta jel
++        }
+         lda fh
+         beq +
+         jmp feherit
+@@ -1160,6 +1181,56 @@ veg     ldx #26                 ; a zene vegehez igazitva
+ ; ===================== megszakitas =====================
+         !zone irq
+ RIP     = 10
++!if NTSC {
++; interrupts come from the raster and from CIA 1 timer B: the music, 5 calls in 6 frames, evenly spaced
++nt_irq  pha
++        txa
++        pha
++        tya
++        pha
++        lda $d019
++        lsr
++        bcc +
++        lda #1
++        sta $d019
++        jmp (IVEC)
+++       lda $01
++        pha
++        lda #$35
++        sta $01
++        lda $dc0d
++        cli
++        jsr music_play
++        sei
++        jmp irqki
++nt_ora  lda #<nt_irq
++        sta $fffe
++        lda #>nt_irq
++        sta $ffff
++        lda #<20513
++        sta $dc06
++        lda #>20513
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        rts
++nt_6    dec hatod               ; C = 1: the sixth frame
++        bne +
++        lda #6
++        sta hatod
++        sec
++        rts
+++       clc
++        rts
++irq     lda $01
++        pha
++        lda #$35
++        sta $01
++        jsr nt_6
++        bcs irqki
++} else {
+ irq     pha
+         txa
+         pha
+@@ -1171,6 +1242,7 @@ irq     pha
+         pha
+         lda #$35
+         sta $01
++}
+         inc jel
+         inc ido
+         bne *+4
+@@ -1185,14 +1257,16 @@ irq     pha
+         lda #8
+         sta kny
+         jsr irqt_be
+-munka   jsr porszem
+-        jsr music_play
++munka   !if NTSC { cli }
++        jsr porszem
++        !if NTSC = 0 { jsr music_play }
+         lda ujhang              ; uj dallamhang?
+ .uje    cmp #0
+         beq +
+         sta .uje+1
+         inc hsz
+-+       pla
+++
++irqki   pla
+         sta $01
+         pla
+         tay
+@@ -1204,9 +1278,9 @@ munka   jsr porszem
+ KNYFH   = 24
+ kny     !byte 0
+ irqt_be lda #<irqt
+-        sta $fffe
++        sta IVEC
+         lda #>irqt
+-        sta $ffff
++        sta IVEC+1
+         lda #150
+         sec
+         sbc kny
+@@ -1233,18 +1307,20 @@ savszel sta .so+1               ; X = 3: negy szin, haromsoronkent
+ .sv     rts
+ .fel    !byte 1,15,12,11
+ .le     !byte 0,11,12,15
+-irqt    pha
++irqt    !if NTSC = 0 {
++        pha
+         txa
+         pha
+         tya
+         pha
++        }
+         ldx #3
+         lda #<.fel
+         jsr savszel
+         lda #<irqk
+-        sta $fffe
++        sta IVEC
+         lda #>irqk
+-        sta $ffff
++        sta IVEC+1
+         lda #150
+         clc
+         adc kny
+@@ -1261,11 +1337,13 @@ irqt    pha
+         tax
+         pla
+         rti
+-irqk    pha
++irqk    !if NTSC = 0 {
++        pha
+         txa
+         pha
+         tya
+         pha
++        }
+         ldx #3
+         lda #<.le
+         jsr savszel
+@@ -1273,11 +1351,19 @@ irqk    pha
+         pha
+         lda #$35
+         sta $01
++        !if NTSC {
++        jsr nt_6
++        bcc +
++        jsr irqt_be
++        lda #1
++        sta $d019
++        jmp irqki
+++       }
+         lda kny
+         clc
+         adc #3
+         sta kny
+-        cmp #138
++        cmp #138-NTSC*34        ; NTSC: the last line is 262
+         bcs +
+         jsr irqt_be
+         lda #1
+@@ -1287,9 +1373,9 @@ irqk    pha
+         sta $d020
+         sta $d019
+         lda #<irq
+-        sta $fffe
++        sta IVEC
+         lda #>irq
+-        sta $ffff
++        sta IVEC+1
+         lda #$3b
+         sta $d011
+         lda #251
+diff --git a/rozsa/src/zaro.asm b/rozsa/src/zaro.asm
+index b7d54fc..ac87b4c 100644
+--- a/rozsa/src/zaro.asm
++++ b/rozsa/src/zaro.asm
+@@ -18,7 +18,12 @@ z_cso   = $84                   ; hocsomokent visszaterok
+ z_hk    !src "src/hofal.asm"
+ z_ho    !byte 16,22,1,29,15,3,10,23,30,15,24,6,0,13,26,17,11,24,4,8,28,0,13,18,24,1,10,16,4,21,0,11,3,16,22,1,26,11,7,15
+         !fill $a300-*, 0
+-z_be    ldx #7                  ; a porszemek helyerol indulnak, a leng nullarol
++z_be    !if NTSC {
++        lda #$7f                ; no more music
++        sta $dc0d
++        lda $dc0d
++        }
++        ldx #7                  ; a porszemek helyerol indulnak, a leng nullarol
+ -       txa
+         asl
+         tay
+@@ -163,6 +168,14 @@ z_irq   pha
+         sta $01
+         lda #1
+         sta $d019
++        !if NTSC {              ; every sixth frame stands still: 50 steps a second
++        dec z_6
++        bne +
++        lda #6
++        sta z_6
++        jmp .kv
++z_6     !byte 6
+++       }
+         inc zvkt
+         ldx #7
+ .p      lda z_yl,x
+@@ -226,7 +239,7 @@ z_irq   pha
+ .ki     lda z_kesz
+         beq *+5
+         jsr $4200
+-        pla
++.kv     pla
+         sta $01
+         pla
+         tay
+@@ -234,9 +247,14 @@ z_irq   pha
+         tax
+         pla
+         rti
+-z_sid   !byte 0,$20,0,0,$14,$0b,$0b, 0,0,0,0,0,0,0, $10,$2f,0,0,0,0,0, 0,0,0,$0f
++z_sid   !byte 0,$20-NTSC,0,0,$14,$0b,$0b, 0,0,0,0,0,0,0, $10+NTSC*$47,$2f-NTSC*2,0,0,0,0,0, 0,0,0,$0f
++        !if NTSC {              ; the clock is 3.8 % faster
++z_hl    !byte $19,$01,$80,$f8
++z_hh    !byte $2c,$43,$34,$4a
++        } else {
+ z_hl    !byte $c6,$8c,$7f,$d1
+ z_hh    !byte $2d,$45,$36,$4d
++        }
+ z_y     !fill 8, 0
+ z_bit   !byte 1,2,4,8,16,32,64,128
+ z_yl    !fill 8, 0
+diff --git a/rozsa/tools/lemez.py b/rozsa/tools/lemez.py
+index 4d5c8ff..e02638f 100644
+--- a/rozsa/tools/lemez.py
++++ b/rozsa/tools/lemez.py
+@@ -9,7 +9,7 @@ def cimke(q, f='ro'):
+         w = l.split()
+         if w[0] == q: return int(w[2][1:], 16)
+ def fordit(lemez, kov, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\n')
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nNTSC = {int(e("NTSC", 0))}\n')
+     subprocess.run(['acme', '-f', 'plain', '-l', 'build/za.lab', '-o', 'build/zona.bin', 'src/zaro.asm'], check=True)
+     subprocess.run(['acme', '-f', 'cbm', f'-DZVEG={cimke("ZVEG", "za")}', '-l', 'build/ro.lab', '-o', 'build/' + ki, 'src/rozsa.asm'], check=True); d = open('build/' + ki, 'rb').read(); assert d[:2] == b'\x10\x08'; return d[2:]
+ for f in ('rozsaablak.prg', 'R1.lz'): os.path.exists('build/' + f) and os.remove('build/' + f)
+diff --git a/varos/src/fo.asm b/varos/src/fo.asm
+index c23f7ee..e53c0bf 100644
+--- a/varos/src/fo.asm
++++ b/varos/src/fo.asm
+@@ -1,5 +1,149 @@
+ ; ===================== fociklus =====================
+         !zone fo
++        !if NTSC {
++; 50 pictures in 60 frames. The heaviest ones need more than a frame of 263 lines: the next picture is calculated ahead
++; (N), waits in Q, and i0 takes it over; the colors are copied right there, in the interrupt.
++hatod   !byte 6
++jar     !byte 0                 ; pictures owed
++qkesz   !byte 0                 ; 1: a picture waits in Q
++fo      lda szk
++        beq +
++        lda #0
++        sta szk
++        sta fst
++        beq ++
+++       jsr feny
++++      jsr mozg
++        jsr hatso
++        jsr hazfeny
++        jsr egkep
++        jsr hunyor
++        jsr felirat
++        lda veg
++        beq +
++        jsr zaras
+++       jsr hunyor
++        jsr felirat
++        lda szk
++        sta N+c_szk
++-       lda qkesz
++        bne -
++        jsr nt_at
++        jmp fo
++nt_at   ldx #17                 ; 5 x 18 bytes
++-       !for i, 0, 4 {
++        lda N+i*18,x
++        sta Q+i*18,x
++        }
++        dex
++        bpl -
++        lda #1
++        sta qkesz
++        rts
++; at line 251: the next picture, if there is one and it is due
++nt_kep  dec hatod
++        bne +
++        lda #6
++        sta hatod
++        bne ++
+++       inc jar
++++      lda jar
++        beq .ki
++        lda qkesz
++        beq .ki
++        dec qkesz
++        dec jar
++        ldx #17
++-       !for i, 0, 4 {
++        lda Q+i*18,x
++        sta C+i*18,x
++        }
++        dex
++        bpl -
++.ki     rts
++; the colors of the town, with the light of the nose in one go: rows 0-8 first
++nt_szin lda #40
++        sta .s
++        sta .e
++        lda fok
++        beq .m
++        lda #0
++        sta fok
++        ldy #0
++        lda fbl
++        bpl +
++        eor #$ff
++        tay
++        iny
++        cpy #FW
++        bcs .m
++        lda #0
+++       cmp #40
++        bcs .m
++        sta .s
++        sty .k
++        clc
++        adc #FW
++        sec
++        sbc .k
++        cmp #40
++        bcc +
++        lda #40
+++       sta .e
++.m      ldx oszl
++        ldy #0
++        lda .s
++        beq .m2
++        sta .v
++        jsr .sor
++.m2     ldx .s
++        cpx #40
++        beq .m4
++        ldy .k
++.m3     !for r, 0, FH-1 {
++        lda FKEP+r*FW,y
++        sta CR+r*40,x
++        }
++        iny
++        inx
++        cpx .e
++        bne .m3
++        cpx #40
++        beq .m4
++        txa
++        tay
++        clc
++        adc oszl
++        tax
++        lda #40
++        sta .v
++        jsr .sor
++.m4     ldx oszl
++        ldy #0
++-       !for r, FH, SOROK-1 {
++        lda RM+r*256,x
++        sta CR+r*40,y
++        }
++        inx
++        iny
++        cpy #40
++        bne -
++        rts
++.sor
++-       !for r, 0, FH-1 {
++        lda RM+r*256,x
++        sta CR+r*40,y
++        }
++        inx
++        iny
++        cpy .v
++        bne -
++        rts
++.s      !byte 0
++.e      !byte 0
++.k      !byte 0
++.v      !byte 0
++        } else {
+ fo      lda jel
+         beq fo
+         cmp #2
+@@ -40,9 +184,11 @@ fo      lda jel
+ +       sta $0711
+         }
+         jmp fo
++        }
+ 
+ ; --- a varos szinei: 40 oszlop x 15 sor egy menetben, a sugar elott
+         !zone szin
++        !if NTSC = 0 {
+ szinmas ldx oszl
+         ldy #0
+ -       !for r, 0, SOROK-1 {
+@@ -55,6 +201,7 @@ szinmas ldx oszl
+         beq *+5
+         jmp -
+         rts
++        }
+ 
+ ; --- rejtett kepernyo: kepvaltas utan 0-1. kocka semmi, 2. bal fel, 3. jobb fel
+         !zone hatso
+@@ -312,6 +459,7 @@ feny    ldx fst
+         jmp .o
+         rts
+ ; a kesz kep a szinmemoriaba, a kep ket szelen vagva
++        !if NTSC = 0 {
+ fenyki  lda #0
+         sta fst
+         lda fok
+@@ -342,6 +490,7 @@ fenyki  lda #0
+         cpy #FW
+         bne .m
+ .kh     rts
++        }
+ lt_l    !for i, 0, 5 { !byte <(LT+i*FW*FH) }
+ lt_h    !for i, 0, 5 { !byte >(LT+i*FW*FH) }
+ fst     !byte 3                 ; hol tart a szamolas
+@@ -482,7 +631,7 @@ korbe   lda #0
+         sec
+         ror kk
+         bne .t1
+-.neg    adc #<480-1
++.neg    adc #<480+NTSC*8-1      ; NTSC: sprite positions wrap at 512, not 504
+         jmp .m1
+ .nagy
+ .m1     sta N,x
+diff --git a/varos/src/varos.asm b/varos/src/varos.asm
+index 2019429..a6a0c9b 100644
+--- a/varos/src/varos.asm
++++ b/varos/src/varos.asm
+@@ -37,7 +37,8 @@ c_x2 = 81
+ c_l4b = 82
+ c_l7 = 83
+ c_hx = 84                       ; az eg finom vizszintes helye
+-NHOSSZ = 85
++c_szk = 85                      ; NTSC: with this picture the colors move on by a column
++NHOSSZ = 85+NTSC
+ ; --- memoria
+ KA      = $4000                 ; ket varosi kepernyo, a sprite-mutatokkal
+ KB      = $4400
+@@ -52,6 +53,7 @@ EGH     = $b500
+ TETO    = $bf00                 ; terkeposzloponkent a legfelso nem ures sor
+ FKEP    = $be60                 ; az orrfeny kesz szinei, FW x FH
+ LT      = $b000                 ; orrfeny szintjei, 6 erosseg
++Q       = $a000                 ; NTSC: the next picture, ready to be shown (the smoke is over by then)
+ SOR0    = 10
+ SOROK   = 15
+ CR      = $d800+SOR0*40
+@@ -111,6 +113,7 @@ par     = $6d
+ csch    = $6e                   ; kovetkezo szabad egkarakter
+ hb      = $6f                   ; szomszedos anyag
+ ct      = $70                   ; 40 bajt: $70-$7f nem eleg -> lent
++        !if NTSC { ZSEI = 1 }
+         !src "src/zene_nl.asm"
+         !macro kov .h, .l {
+         lda #<.h
+@@ -654,6 +657,17 @@ atvesz  lda #0
+         jsr music_init
+         lda #14                 ; a tobbi jelenethez merve (LUFS)
+         sta hangero
++        !if NTSC {
++        jsr nt_at
++        lda #<20513             ; exactly 5 calls of the music in 6 frames, like the pictures: the presents fall on the beat
++        sta $dc06
++        lda #>20513
++        sta $dc07
++        lda #$82
++        sta $dc0d
++        lda #$11
++        sta $dc0f
++        }
+         lda #1
+         sta $d01a
+         sta $d019
+@@ -667,6 +681,16 @@ irq     pha
+         pha
+         tya
+         pha
++        !if NTSC {
++        lda $d019
++        lsr
++        bcs +
++        lda $dc0d               ; the timer: music
++        cli
++        jsr music_play
++        jmp irqki
+++
++        }
+         lda #1
+         sta $d019
+ irqv    jmp i0
+@@ -677,7 +701,7 @@ irqki   pla
+         pla
+         rti
+ ; 251: a kep alja. Az uj kocka adatainak ervenyesitese, szan-sprite-ok
+-i0      lda #$9b
++i0      lda #$9b-NTSC*$80
+         sta $d011
+         lda #0
+         sta $d01d
+@@ -686,10 +710,14 @@ i0      lda #$9b
+         lda #$06
+         sta $d01c
+         sta $d018
++        !if NTSC {
++        jsr nt_kep
++        } else {
+         !for i, 0, NHOSSZ-1 {
+         lda N+i
+         sta C+i
+         }
++        }
+         lda C+c_hx
+         sta $d016
+         !for i, 0, 7 {
+@@ -708,6 +736,16 @@ i0      lda #$9b
+         sta $d010
+         lda C+c_se
+         sta $d015
++        !if NTSC {
++        +kov i2, C+c_l2
++        lda C+c_szk
++        beq +
++        lda #0
++        sta C+c_szk
++        cli                     ; the colors before the beam reaches them
++        jsr nt_szin
+++       jmp irqki
++        } else {
+         inc jel
+         +kovi i1, <295
+         jmp irqki
+@@ -719,6 +757,7 @@ i1      lda #$1b
+         !if MERES { inc $0710 }
+         jsr music_play
+         jmp irqki
++        }
+ ; a felso sprite-sor kozepen: y a kovetkezo sorhoz
+ i2      !for i, 1, 7 {
+         lda C+c_sy+i
+@@ -855,8 +894,8 @@ i7      !for i, 0, 6 {
+         !src "build/adat.asm"
+ egmap   !bin "build/eg.map"
+ egszin  !bin "build/eg.szin"
+-N       !fill NHOSSZ, 0
+-C       !fill NHOSSZ, 0
++N       !fill NHOSSZ+NTSC*4, 0
++C       !fill NHOSSZ+NTSC*4, 0
+         !align 255, 0
+ SKALF   !bin "build/skala.bin"
+ F1VEG   !if * > $3c00 { !error "F1 hossz ", * }
+diff --git a/varos/src/zar.asm b/varos/src/zar.asm
+index 053a285..f3d04c3 100644
+--- a/varos/src/zar.asm
++++ b/varos/src/zar.asm
+@@ -5,6 +5,11 @@ zvkt    = $80
+ zu      = $82                   ; harangutesig hatralevo
+ zn      = $83
+ zar_be  sei
++        !if NTSC {
++        lda #$7f                ; no more music
++        sta $dc0d
++        lda $dc0d
++        }
+         ldx #$ff
+         txs
+         lda #$0b
+@@ -95,6 +100,15 @@ z_irq   pha
+         sta $01
+         lda #1
+         sta $d019
++        !if NTSC {              ; every sixth frame stands still: 50 steps a second
++        dec z_6
++        bne +
++        lda #6
++        sta z_6
++        jmp .ki
++z_6     !byte 6
+++
++        }
+         inc zvkt
+         ldx #7
+ .p      lda z_w,x               ; felulrol, egyenkent erkeznek
+@@ -164,7 +178,11 @@ z_irq   pha
+         tax
+         pla
+         rti
++        !if NTSC {              ; the clock is 3.8 % faster
++z_sid   !byte $7c,$1e,0,0,$14,$0c,$0c, $40,$09,0,0,$10,$0d,$0d, $88,$42,0,0,0,0,0, 0,0,0,$0f
++        } else {
+ z_sid   !byte $a5,$1f,0,0,$14,$0c,$0c, $9a,$09,0,0,$10,$0d,$0d, $10,$45,0,0,0,0,0, 0,0,0,$0f
++        }
+ z_y     !fill 8, 0
+ z_w     !byte 1,50,10,35,60,22,75,42        ; ennyi kockaval kesobb indul
+ z_yl    !fill 8, 0
+diff --git a/varos/tools/lemez.py b/varos/tools/lemez.py
+index ce8bdc6..e5050d5 100644
+--- a/varos/tools/lemez.py
++++ b/varos/tools/lemez.py
+@@ -3,7 +3,7 @@
+ import subprocess, os
+ DALI = os.environ.get('BITFIRE', os.path.expanduser('~/w/bitfire')) + '/packer/dali/dali'; e = os.environ.get
+ def fordit(lemez, kov, ki):
+-    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\n')
++    open('build/kapcsolok.inc', 'w').write(f'LEMEZ = {lemez}\nKOV = {kov}\nMERES = {int(e("MERES", 0))}\nLASSU = {int(e("LASSU", 0))}\nNTSC = {int(e("NTSC", 0))}\n')
+     subprocess.run(['acme', '-f', 'cbm', '-l', 'build/va.lab', '-o', 'build/' + ki, 'src/varos.asm'], check=True); d = open('build/' + ki, 'rb').read(); assert d[:2] == b'\x10\x08'; return d[2:]
+ def csomag(ki, a, b, *o):
+     open('build/tmp.prg', 'wb').write(bytes([a & 255, a >> 8]) + b); subprocess.run([DALI, *o, '-o', 'build/' + ki, 'build/tmp.prg'], check=True, stdout=subprocess.DEVNULL); return os.path.getsize('build/' + ki)
+diff --git a/zene/zene2.asm b/zene/zene2.asm
+index d27707f..d80f475 100644
+--- a/zene/zene2.asm
++++ b/zene/zene2.asm
+@@ -183,17 +183,27 @@ music_play
+         lda freq_lo,y
+         clc
+         adc tlo
++        !ifdef ZSEI {           ; ZSEI: other interrupts may come during the music, but not between the two halves of the pitch
++        php
++        sei
++        }
+         sta $d400,x
+         lda freq_hi,y
+         adc thi
+         sta $d401,x
++        !ifdef ZSEI { plp }
+         jmp .imp
+ .abs    and #127
+         tay
++        !ifdef ZSEI {
++        php
++        sei
++        }
+         lda freq_lo,y
+         sta $d400,x
+         lda freq_hi,y
+         sta $d401,x
++        !ifdef ZSEI { plp }
+ .imp    lda va,x
+         and #32
+         bne .le
+diff --git a/zene/zlib2.py b/zene/zlib2.py
+index edcceb3..939b242 100644
+--- a/zene/zlib2.py
++++ b/zene/zlib2.py
+@@ -93,7 +93,7 @@ class Dal:
+         for q in sorted({i['b'] for i in ins}):
+             a, l = BEND[q]; b = len(bl); bs[q] = b; bl += a; bx += [b + j + 1 for j in range(len(a) - 1)] + [b + l]
+         def sor(q, d): d = [int(x) & 255 for x in d]; return q + '\n' + ''.join('        !byte ' + ','.join(map(str, d[i:i + 24])) + '\n' for i in range(0, len(d), 24))
+-        fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / 985248)) for i in range(96)]
++        fr = [min(65535, round(440 * 2 ** ((i - 57) / 12) * 16777216 / (1022727 if os.environ.get('NTSC') == '1' else 985248))) for i in range(96)]
+         t = f'UTEM = {s.N}\nUTESEK = {s.utes}\nTART = {TART}\n' + sor('freq_lo', [x & 255 for x in fr]) + sor('freq_hi', [x >> 8 for x in fr])
+         t += sor('wt_wave', wv) + sor('wt_note', wn) + sor('wt_nx', wx) + sor('b_lo', bl) + sor('b_hi', [255 if x < 0 else 0 for x in bl]) + sor('b_nx', bx)
+         t += sor('i_wt', st) + sor('i_bi', [bs[i['b']] for i in ins])
