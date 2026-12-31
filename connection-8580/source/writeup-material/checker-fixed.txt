@@ -1,0 +1,6 @@
+Running fixb.prg for 180 seconds as PAL and as NTSC ...
+(22 seconds)
+No problems found in the part that ran.
+
+Not checked: Only code that ran in the first 180 seconds was judged. Scenes, levels and menus that were not reached were not checked.
+Report with pictures: t/fixb.prg.html

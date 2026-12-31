@@ -1,0 +1,6 @@
+Running t2.d64 for 80 seconds as PAL and as NTSC ...
+(30 seconds)
+No problems found in the part that ran.
+
+Not checked: Only code that ran in the first 80 seconds was judged. Scenes, levels and menus that were not reached were not checked.
+Report with pictures: t2.html

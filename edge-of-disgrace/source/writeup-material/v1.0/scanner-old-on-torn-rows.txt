@@ -1,0 +1,6 @@
+Running out.d64 for 45 seconds as PAL and as NTSC ...
+(9 seconds)
+No problems found in the part that ran.
+
+Not checked: Only code that ran in the first 45 seconds was judged. Scenes, levels and menus that were not reached were not checked.
+Report with pictures: torn.html

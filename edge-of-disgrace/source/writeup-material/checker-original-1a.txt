@@ -1,0 +1,155 @@
+Running 1a.d64 for 240 seconds as PAL and as NTSC ...
+This program does not work on NTSC as it is. Findings: 5 will break, 32 probably.
+
+[will break] Crashes at about 10 seconds on NTSC at $FF81 (10.3 s)
+    On NTSC the processor ran into an illegal instruction and stopped. On PAL it does not. Everything after that point could not be compared.
+    What helps: The program ran off into data. Usual causes: a raster routine that jumps into a delay by the number of cycles and jumps too far, interrupts that pile up, or a loader that is too slow or too fast. Look at the other findings just before this moment.
+
+[will break] Raster interrupt on line 304 at $1082 (30.6 s)
+    Seen in the PAL run only; the NTSC run did not get here. NTSC has only lines 0-262, so this interrupt would never come.
+    What helps: If the work is not tied to a place on the screen, use a line both machines have: 250 or so, or 14-40 (hidden on NTSC). Remember to clear bit 7 of $D011.
+
+[will break] Raster interrupt on line 308 at $2BCC (31.8 s)
+    Seen in the PAL run only; the NTSC run did not get here. NTSC has only lines 0-262, so this interrupt would never come.
+    What helps: If the work is not tied to a place on the screen, use a line both machines have: 250 or so, or 14-40 (hidden on NTSC). Remember to clear bit 7 of $D011.
+
+[will break] Raster interrupt on line 298 at $4DDA (150 s)
+    Seen in the PAL run only; the NTSC run did not get here. NTSC has only lines 0-262, so this interrupt would never come.
+    What helps: If the work is not tied to a place on the screen, use a line both machines have: 250 or so, or 14-40 (hidden on NTSC). Remember to clear bit 7 of $D011.
+
+[will break] Raster interrupt on line 298 at $EDF7 (175.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. NTSC has only lines 0-262, so this interrupt would never come.
+    What helps: If the work is not tied to a place on the screen, use a line both machines have: 250 or so, or 14-40 (hidden on NTSC). Remember to clear bit 7 of $D011.
+
+[probably] Nothing on the screen on NTSC (17 s)
+    From about 17 to 51 seconds PAL shows a picture while the NTSC screen stays empty, although the program runs on.
+    What helps: Look at this scene in the pictures. Typical causes: the display or the sprites are switched on by an interrupt that never comes, or a wait never ends.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4F85 (57.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 80 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $4F8B (57.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 80 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4535 (57.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 138 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $453B (57.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 138 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4415 (57.3 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 151 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $441B (57.3 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 151 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Music is tuned for PAL at $9FAB (57.4 s)
+    The SID runs 3.8% faster on NTSC, so this note table plays 65 cents (more than half a semitone) too high. Every note is off, which listeners hear as "off key".
+    What helps: Use a second note table on NTSC: every 16-bit value times 0.9634. Slides and vibrato depths need the same factor. Many music editors can export an NTSC version.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $52E5 (58.9 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 58 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $52EB (58.9 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 58 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $42C5 (60.8 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 165 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $42CB (60.8 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 165 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4A75 (60.8 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 125 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $4A7B (60.8 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 125 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $57C5 (62.3 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 33 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $57CB (62.3 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 33 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4835 (64.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 137 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $483B (64.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 137 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+(64 seconds)
+[probably] Raster loop of 63 cycles per line ($D011) at $55B5 (66 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 60 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $55BB (66 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 60 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4655 (66.1 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 127 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $465B (66.1 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 127 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $4C25 (71.4 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 65 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $4C2B (71.4 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 65 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $0EA3 (71.5 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 73 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $0EA9 (71.5 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 73 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $113D (76.6 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 198 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $1140 (76.6 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 199 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $13C0 (136.9 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 63 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D018) at $13C3 (136.9 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D018 every 63 cycles, 63 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Raster loop of 63 cycles per line ($D011) at $8258 (174.2 s)
+    Seen in the PAL run only; the NTSC run did not get here. It writes $D011 every 63 cycles, 114 lines in a row. NTSC lines have 65 cycles.
+    What helps: Make each line 2 cycles longer on NTSC, after the write. With sprites on the line one cycle more can be enough.
+
+[probably] Timer $DC04 set to 1 PAL line at $1441 (179.9 s)
+    The timer runs 63 cycles, exactly 1 PAL line of 63 cycles. NTSC lines have 65, so whatever it times drifts to the left line by line.
+    What helps: Use 64 ($0040) on NTSC.
+
+Also: It reads $02A6 ($02A4), so it seems to look at the machine type. That byte is only right if nothing has overwritten it since the start; measuring the last raster line is safer.
+Not checked: Only code that ran in the first 240 seconds was judged. Scenes, levels and menus that were not reached were not checked, and nothing after the point where NTSC stops could be compared.
+Report with pictures: q/r1a.html

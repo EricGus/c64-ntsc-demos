@@ -1,0 +1,13 @@
+{
+ "id": "commodore-christmas-demo-2026-ntsc-v2",
+ "title": "Commodore Christmas Demo 2026",
+ "include_fixed": true,
+ "readme": "A Commodore 64 demo by Censor Design and friends. The original stops before its first scene on NTSC machines. This version plays through to the end of the credits, with the music at its original pitch and speed.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE (6567R8 and 8562) from start to end. It also runs on an Ultimate 64 in NTSC mode, though not every scene was checked there. It also runs well on a real 1980s NTSC C64.\n- **For NTSC only:** use the original on PAL. The oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** it takes about 12 seconds longer to start, and stays on the last picture instead of starting over.",
+ "files": [
+  {
+   "original": "../Commodore_Christmas_Demo_2026.d64",
+   "fixed": "../Commodore_Christmas_Demo_2026_NTSC_v2.d64",
+   "name": "Commodore_Christmas_Demo_2026.d64"
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "id": "star-wars-demo-ntsc-v2",
+ "title": "Star Wars Demo",
+ "include_fixed": true,
+ "readme": "A two-disk Commodore 64 demo by Censor Design. The original breaks down early on NTSC machines. This version plays through both disks, with the music retuned. Start disk 1, and change to disk 2 when it says \"flip disk\". The original comes as a zip with both disks; patch both.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE (6567R8 and 8562) and an Ultimate 64 in NTSC mode. It also runs well on a real 1980s NTSC C64.\n- **For NTSC only:** use the original on PAL. The oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** all music is at its original pitch; a few pieces still play a little fast, to fit their scenes.",
+ "files": [
+  {
+   "original": "originals/starwars_s1.d64",
+   "fixed": "../StarWarsDemo_NTSC_v2/starwars_s1_NTSC_v2.d64",
+   "name": "starwars_s1.d64"
+  },
+  {
+   "original": "originals/starwars_s2.d64",
+   "fixed": "../StarWarsDemo_NTSC_v2/starwars_s2_NTSC_v2.d64",
+   "name": "starwars_s2.d64"
+  }
+ ]
+}

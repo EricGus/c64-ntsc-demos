@@ -1,0 +1,23 @@
+Running orig.prg for 180 seconds as PAL and as NTSC ...
+(18 seconds)
+This program does not work on NTSC as it is. Findings: 1 will break, 2 probably, 1 worth a look.
+
+[will break] Stops at 166 seconds on NTSC (166 s)
+    On NTSC the program reaches 166 seconds and then nothing new happens, while on PAL 13 more pieces of code start. Everything after that point could not be compared.
+    What helps: Usually a raster interrupt set to a line that does not exist on NTSC, so the chain of interrupts stops, or a wait for something the lost interrupt should have done. Look at the other findings around this time first.
+
+[probably] Timer $DD04 set to one PAL frame at $08A6 (7.4 s)
+    The timer runs 19656 cycles, exactly one PAL frame. An NTSC frame has 17095 cycles, so an effect driven by it wanders over the screen.
+    What helps: For anything that must stand still on the screen use 17094 ($42C6) on NTSC. If it only plays music, leave it: the tune then keeps nearly its PAL speed.
+
+[probably] Music is tuned for PAL at $15C9 (41.2 s)
+    The notes sent to the SID here are in tune with the PAL clock. The SID runs 3.8% faster on NTSC, so they sound 65 cents (more than half a semitone) too high, which listeners hear as "off key".
+    What helps: Use a second note table on NTSC: every 16-bit value times 0.9634. Slides and vibrato depths need the same factor. Many music editors can export an NTSC version.
+
+[worth a look] Raster timing becomes unsteady ($D021) at $08EB (7.7 s)
+    On PAL this write happens at the same cycle in every frame. On NTSC it moves by up to 329 cycles.
+    What helps: Look at the code that makes the raster stable: a delay counted for 63-cycle lines, a timer used to remove jitter, or an interrupt that sometimes starts late.
+
+Not checked: Only code that ran in the first 180 seconds was judged. Scenes, levels and menus that were not reached were not checked, and nothing after the point where NTSC stops could be compared.
+Report with pictures: q/report.html
+exit 1

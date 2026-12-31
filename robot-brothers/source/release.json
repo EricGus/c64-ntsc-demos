@@ -1,0 +1,13 @@
+{
+ "id": "robot-brothers-ntsc-v1.0",
+ "title": "Robot Brothers",
+ "include_fixed": true,
+ "readme": "A one-file Commodore 64 demo: two talking robot heads, with music and digitized speech. On NTSC machines the original runs, but the faces turn into garbage for moments while the robots talk, phrases are cut short, and the music plays too fast and too high. This version fixes all of that.\n\n**It is one file for both kinds of machine:** it checks the computer at the start, and on PAL it runs the original unchanged.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE (6567R8, 8562 and PAL), and confirmed by the human tester.\n- **NTSC models:** the oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** none that we could see. In a few single frames the text on the foreheads moves one pixel a frame early.",
+ "files": [
+  {
+   "original": "../robot-brothers.prg",
+   "fixed": "../robot-brothers_NTSC_v1.0.prg",
+   "name": "robot-brothers.prg"
+  }
+ ]
+}

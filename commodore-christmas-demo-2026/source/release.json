@@ -1,0 +1,13 @@
+{
+ "id": "commodore-christmas-demo-2026-ntsc-v5",
+ "title": "Commodore Christmas Demo 2026",
+ "include_fixed": true,
+ "readme": "A Commodore 64 demo by Censor Design and friends. The original stops before its first scene on NTSC machines. This version plays through to the end of the credits, with the music at its original pitch and speed.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE (6567R8 and 8562) from start to end. Version 2 also ran well on an Ultimate 64 in NTSC mode and on a real 1980s NTSC C64. Version 4 also looks good in the Denise emulator. Version 5 ran flawlessly on a real vintage NTSC C64, as far as the tester could tell. Versions 3 to 5 haven't been tried on the Ultimate 64 yet.\n- **For NTSC only:** use the original on PAL. The oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** it takes about 12 seconds longer to start, and stays on the last picture instead of starting over.\n\n**New in version 5:** the loud buzz under the spoken words at the end is gone.\n\n**New in version 4:** four scene changes are clean now: the end of the sleigh ride (flicker), the way out of the tree room (broken picture, and the music stopped for a moment), the black bars rising on blue (flashing) and the gift box appearing (flashing).\n\n**New in version 3:** the drifting Commodore logo is no longer cut off at the sides, the letters of \"Presents\" no longer show at the left edge while \"Proudly\" flies in, and the short opening tune has its original pitch and speed.",
+ "files": [
+  {
+   "original": "../Commodore_Christmas_Demo_2026.d64",
+   "fixed": "../Commodore_Christmas_Demo_2026_NTSC_v5.d64",
+   "name": "Commodore_Christmas_Demo_2026.d64"
+  }
+ ]
+}

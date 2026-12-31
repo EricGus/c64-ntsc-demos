@@ -1,0 +1,12 @@
+{
+ "id": "edge-of-disgrace-ntsc-v1.0",
+ "title": "Edge of Disgrace",
+ "include_fixed": true,
+ "readme": "A three-disk Commodore 64 demo by Booze Design (2008). On NTSC machines the original stops with a black screen while loading. This version plays all three disks from the opening to the closing picture, with the music at its original pitch and speed.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the demo goes to them.\n\n## How to play it\n\n1. Start **disk 0** with `LOAD\"*\",8,1` and `RUN`.\n2. When it asks for it, put in **disk 1, side A** (`1a`).\n3. When FLIP DISK blinks under the closed eye, put in **side B** (`1b`).\n\nBoth sides of disk 1 also start on their own, but then you miss the opening. Use the three fixed disks together, don't mix them with the originals. The original comes as a zip with three disks; patch all three.\n\n- **Tested:** all three disks in one go on a real NTSC C64. Also in VICE (6567R8 and 8562) and at different drive speeds. Not tried on an Ultimate 64.\n- **For NTSC only:** use the original on PAL. The oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** some effects are less tall than on PAL, and a few busy ones show fewer pictures a second at the right speed. FLIP DISK stands below the picture instead of around it. The picture editor on disk 0 isn't changed.\n\n`WRITE-UP.md` tells how it was done.\n\n**Version 1.0** is the first release.",
+ "files": [
+  {"original": "../EdgeOfDisgrace/EdgeOfDisgrace_0.d64", "fixed": "../EdgeOfDisgrace_NTSC_v1.0/EdgeOfDisgrace_0_NTSC_v1.0.d64", "name": "EdgeOfDisgrace_0.d64"},
+  {"original": "../EdgeOfDisgrace/EdgeOfDisgrace_1a.d64", "fixed": "../EdgeOfDisgrace_NTSC_v1.0/EdgeOfDisgrace_1a_NTSC_v1.0.d64", "name": "EdgeOfDisgrace_1a.d64"},
+  {"original": "../EdgeOfDisgrace/EdgeOfDisgrace_1b.d64", "fixed": "../EdgeOfDisgrace_NTSC_v1.0/EdgeOfDisgrace_1b_NTSC_v1.0.d64", "name": "EdgeOfDisgrace_1b.d64"}
+ ],
+ "extra": [["WRITE-UP.md", "WRITE-UP.md"]]
+}

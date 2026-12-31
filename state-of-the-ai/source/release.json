@@ -1,0 +1,13 @@
+{
+ "id": "state-of-the-ai-ntsc-v2",
+ "title": "State of the AI",
+ "include_fixed": true,
+ "readme": "A Commodore 64 demo; its title page credits Statler, Mahna Mahna and \"AI-native development with Claude\". The original stops at a black screen on NTSC machines. This version runs, with the music at its original pitch and speed.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE (6567R8, 8562 and the old 6567R56A) and an Ultimate 64 in NTSC mode. It also runs well on a real 1980s NTSC C64.\n- **PAL:** still runs there, unchanged.\n- **Warning:** the demo flashes a lot.",
+ "files": [
+  {
+   "original": "../state_of_the_ai.prg",
+   "fixed": "../state_of_the_ai_NTSC_v2.prg",
+   "name": "state_of_the_ai.prg"
+  }
+ ]
+}

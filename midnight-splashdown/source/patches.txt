@@ -1,0 +1,32 @@
+bacd a9 40     # line timer: 65 cycles
+bbd4 b1 04     # stable raster: +2 before the line-end compare
+ca86 20 7b c9  # line 183, a quiet stretch: run the moved work here
+c97b 20 e1 3e 20 bc 25 4c 37 1f   20 dd 22 a9 12 a0 77 60   ce 9b c9 f0 03 4c cd 1f a9 06 8d 9b c9 60 # moved work; star sprites; jingle voice, 1 call in 6 skipped
+c99b 06
+1fcb 8c c9     # jingle voice through the skip above
+bc53 ea ea ea ea ea ea  # moved
+bcba 20 84 c9 20 65 ba ea  # star sprites as late as possible
+cbd9 ea ea ea  # moved
+cb92 ad 12 d0 c9 03 d0 f9 ea ea ea ea ea  # line 266 -> line 3 of the next frame
+cbdc a9 08     # top part starts on line 8, not 2
+bd9c 46        # 3 -> 5 cycles: next line of the top border pattern
+bde5 46        # 3 -> 5 cycles: next line of the top border pattern
+be2e 46        # 3 -> 5 cycles: next line of the top border pattern
+be77 46        # 3 -> 5 cycles: next line of the top border pattern
+bea2 46        # 3 -> 5 cycles: next line of the top border pattern
+becd 46        # 3 -> 5 cycles: next line of the top border pattern
+bef8 46        # 3 -> 5 cycles: next line of the top border pattern
+206c 43
+20ae 0f
+2072 54
+20b4 7d
+2078 64
+20ba 7a
+207e 86
+20c0 1f
+208d 70
+20cf c8
+2093 38
+20d5 64
+209d 59 49 3c 31 28 21 1b 16 12 0f 0c 0a 08 06 05
+20df b6 91 53 76 8f 42 45 5d 56 0a 55 1d 4a cd 93

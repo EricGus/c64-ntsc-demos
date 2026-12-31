@@ -1,0 +1,39 @@
+Running out.d64 for 200 seconds as PAL and as NTSC ...
+(54 seconds)
+This program does not work on NTSC as it is. Findings: 1 will break, 6 probably, 1 worth a look.
+
+[will break] Stops at 157 seconds on NTSC (156.7 s)
+    On NTSC the program reaches 157 seconds and then nothing new happens, while on PAL 5261 more pieces of code start. Everything after that point could not be compared.
+    What helps: Usually a raster interrupt set to a line that does not exist on NTSC, so the chain of interrupts stops, or a wait for something the lost interrupt should have done. Look at the other findings around this time first.
+
+[probably] Timer $DC04 set to 1 PAL line at $6069 (142.6 s)
+    The timer runs 63 cycles, exactly 1 PAL line of 63 cycles. NTSC lines have 65, so whatever it times drifts to the left line by line.
+    What helps: Use 64 ($0040) on NTSC.
+
+[probably] Timer $DD04 set to 4 PAL lines at $0DD3 (153.3 s)
+    The timer runs 252 cycles, exactly 4 PAL lines of 63 cycles. NTSC lines have 65, so whatever it times drifts to the left line by line.
+    What helps: Use 259 ($0103) on NTSC, and restart it every frame: 263 lines cannot be divided evenly.
+
+[probably] Timer $DC04 set to 1 PAL line at $0A31 (153.3 s)
+    The timer runs 63 cycles, exactly 1 PAL line of 63 cycles. NTSC lines have 65, so whatever it times drifts to the left line by line.
+    What helps: Use 64 ($0040) on NTSC.
+
+[probably] Too few NOPs in front of a raster interrupt at $0A26 (156.8 s)
+    The code waits for the next interrupt in a row of NOPs that ends with a JMP to itself. On NTSC the wait is two cycles longer and sometimes reaches the JMP, which takes three cycles instead of two. The timing after it is then one cycle off, in some frames or some runs only.
+    What helps: Add two NOPs before the JMP.
+
+[probably] Writes over the interrupt vector ($FFFF) at $E300 (157.1 s)
+    On NTSC this instruction, which writes through a pointer or an index, hits $FFFF. On PAL it never does. The next interrupt then jumps to a wrong address.
+    What helps: The pointer or index is out of range, or was used before it was set and still holds a leftover. Check the first frame of the scene and what sets the pointer.
+
+[probably] Writes over the interrupt vector ($FFFF) at $E303 (157.1 s)
+    On NTSC this instruction, which writes through a pointer or an index, hits $FFFF. On PAL it never does. The next interrupt then jumps to a wrong address.
+    What helps: The pointer or index is out of range, or was used before it was set and still holds a leftover. Check the first frame of the scene and what sets the pointer.
+
+[worth a look] Raster timing becomes unsteady ($D021) at $8139 (72.7 s)
+    On PAL this write happens at the same cycle in every frame. On NTSC it moves by up to 780 cycles.
+    What helps: Look at the code that makes the raster stable: a delay counted for 63-cycle lines, a timer used to remove jitter, or an interrupt that sometimes starts late.
+
+Also: The original uses interrupts on lines NTSC does not have (16 of them, 284-299). The fixed version runs on without them.
+Not checked: Only code that ran in the first 200 seconds was judged. Scenes, levels and menus that were not reached were not checked, and nothing after the point where NTSC stops could be compared.
+Report with pictures: nop.html

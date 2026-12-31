@@ -1,0 +1,7 @@
+{
+ "id": "connection-8580-ntsc-v1",
+ "title": "Connection (8580 version)",
+ "include_fixed": true,
+ "readme": "A one-screen Commodore 64 demo: three riders on a rainbow, with music. On NTSC machines the original's riders vanish and the picture breaks up. This version shows it properly, with the music at its original pitch and speed.\n\nThe patching was done by an AI, Claude, with a human testing the result. It is unofficial: the authors of the original weren't involved, and all credit for the program goes to them.\n\n- **Tested:** VICE only (6567R8 and 8562). Not tried on real hardware yet.\n- **NTSC models:** the oldest NTSC machines (6567R56A) aren't supported.\n- **Known differences:** the clouds and the moving stars are about 20% faster than on PAL.",
+ "files": [{"original": "../connection-8580.prg", "fixed": "../connection-8580_NTSC.prg", "name": "connection-8580.prg"}]
+}

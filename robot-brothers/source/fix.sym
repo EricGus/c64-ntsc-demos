@@ -1,0 +1,12 @@
+after	= $3fe7	; unused
+tick	= $3f90	; unused
+extra	= $fce	; ?
+delay	= $3fa4	; unused
+credit	= $3f8f
+scroll	= $fc0	; unused
+partend	= $fcf	; unused
+hold	= $3fcf	; ?
+odd	= $3fbf	; ?
+sprites	= $3fdd
+go	= $3fce	; ?
+spcall	= $3fde	; unused
