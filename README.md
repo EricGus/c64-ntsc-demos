@@ -9,7 +9,7 @@ Commodore 64 demos from PAL countries, changed so that they run on NTSC (America
 | [Edge of Disgrace](edge-of-disgrace/) | Booze Design | [3 disks](edge-of-disgrace/ready-to-run/) | 1.0 | VICE, real C64 |
 | [Midnight Splashdown](midnight-splashdown/) | @chrzx74 | [file](midnight-splashdown/ready-to-run/) | 1 | VICE only so far |
 | [Robot Brothers](robot-brothers/) | not known to us | [file](robot-brothers/ready-to-run/) | 1.0 | VICE, and by our tester |
-| [Seasons Greetings from A Commodore](seasons-greetings/) | [majdnemkocka](https://github.com/majdnemkocka/seasons-greetings-from-a-commodore) | [disk](seasons-greetings/ready-to-run/) | 1.0 | VICE, and by our tester (most scenes on a real C64) |
+| [Seasons Greetings from A Commodore](seasons-greetings/) | [majdnemkocka](https://github.com/majdnemkocka/seasons-greetings-from-a-commodore) | [disk](seasons-greetings/ready-to-run/) | 1.0 | VICE, real C64 |
 | [Star Wars Demo](star-wars-demo/) | Censor Design | [2 disks](star-wars-demo/ready-to-run/) | 2 | VICE, Ultimate 64, real C64 |
 | [State of the AI](state-of-the-ai/) | Statler, Mahna Mahna | [file](state-of-the-ai/ready-to-run/) | 2 | VICE, Ultimate 64, real C64 |
 

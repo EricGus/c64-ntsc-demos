@@ -7,7 +7,7 @@ The original is by majdnemkocka (idea and supervision) and Claude Opus 5.6 (code
 The adaptation was done by an AI, Claude, with a human testing the result. It is unofficial: the author of the original wasn't involved, and all credit for the demo goes to them.
 
 - **This disk is for NTSC only.** On PAL, use the original. Both are built from the same source with a switch, and the NTSC changes leave the PAL build exactly as it was.
-- **Tested:** VICE (6567R8 and 8562), two full passes. Every scene up to the snowman was also tested on a real NTSC C64, and the human tester approved the complete disk.
+- **Tested:** VICE (6567R8 and 8562), two full passes. The whole demo, including the restart, was also watched on a real NTSC C64.
 - **NTSC models:** the oldest NTSC machines (6567R56A) aren't supported.
 - **Drive:** a real 1541 or an accurate emulation of one (Ultimate, Pi1541, VICE). SD2IEC probably won't work, as with the original.
 - **Known differences:** movement pauses in every sixth picture to keep the PAL speed. The effects on the monitor in the commercial aren't at exactly the same point as on PAL. In the opening, the bells and wind are slightly less even.
